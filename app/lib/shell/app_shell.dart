@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/pages/bridge_page.dart';
+import 'package:m18c/pages/downloads_page.dart';
 import 'package:m18c/pages/search_page.dart';
 import 'package:m18c/pages/placeholder_page.dart';
 
@@ -63,11 +64,7 @@ class _AppShellState extends State<AppShell> {
         icon: _destinations[1].selectedIcon,
         description: _destinations[1].description,
       ),
-      PlaceholderPage(
-        title: _destinations[2].label,
-        icon: _destinations[2].selectedIcon,
-        description: _destinations[2].description,
-      ),
+      const DownloadsPage(),
       const BridgePage(),
       PlaceholderPage(
         title: _destinations[4].label,

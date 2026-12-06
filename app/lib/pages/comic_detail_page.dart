@@ -1,3 +1,4 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/pages/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -22,6 +23,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   ComicDetailDto? _comic;
   String? _error;
   bool _loading = true;
+  bool _queueing = false;
 
   @override
   void initState() {
@@ -46,6 +48,54 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     }
   }
 
+  Future<void> _downloadAll() async {
+    final comic = _comic;
+    if (comic == null) return;
+    setState(() => _queueing = true);
+    try {
+      final ids = await enqueueComicDownload(
+        comicId: comic.id,
+        chapterIds: Int64List(0),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Queued ${ids.length} chapter(s). Open Downloads to track progress.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not queue download: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _queueing = false);
+    }
+  }
+
+  Future<void> _downloadChapter(ComicDetailDto comic, ChapterDto chapter) async {
+    try {
+      await enqueueChapterDownload(
+        comicId: comic.id,
+        comicName: comic.name,
+        coverUrl: comic.coverUrl,
+        chapterId: chapter.id,
+        chapterTitle: chapter.title,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Queued ${chapter.title}.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not queue chapter: $error')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = _comic?.name ?? widget.initialName ?? 'Comic ${widget.comicId}';
@@ -59,9 +109,15 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
-            tooltip: 'Download (next slice)',
-            onPressed: null,
-            icon: const Icon(Icons.download_outlined),
+            tooltip: 'Download all chapters',
+            onPressed: _comic == null || _queueing ? null : _downloadAll,
+            icon: _queueing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.download_outlined),
           ),
         ],
       ),
@@ -155,7 +211,17 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text('chapter id ${chapter.id}'),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Download chapter',
+                        onPressed: () => _downloadChapter(comic, chapter),
+                        icon: const Icon(Icons.download_outlined, size: 20),
+                      ),
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(

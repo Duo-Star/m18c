@@ -1,12 +1,13 @@
 //! Public bridge API consumed by Flutter through `flutter_rust_bridge`.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::Duration;
 
 use crate::frb_generated::StreamSink;
 use m18c_domain::SearchSort;
 use m18c_infra::JmClient;
+use m18c_infra::download::{ChapterDownloadRequest, DownloadManager};
 
 /// Lightweight progress event used by the Phase 0 integration spike.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,10 +89,34 @@ pub struct ReadingProgressDto {
     pub updated_at: u64,
 }
 
-static CLIENT: OnceLock<Result<JmClient, String>> = OnceLock::new();
+/// One chapter download job shown in Flutter.
+#[derive(Debug, Clone)]
+pub struct DownloadJobDto {
+    pub id: i64,
+    pub comic_id: i64,
+    pub comic_name: String,
+    pub chapter_id: i64,
+    pub chapter_title: String,
+    pub downloaded: u32,
+    pub total: u32,
+    pub status: String,
+    pub error: String,
+    pub output_dir: String,
+    pub updated_at: u64,
+}
 
-fn client() -> anyhow::Result<&'static JmClient> {
-    let client = CLIENT.get_or_init(|| JmClient::new().map_err(|err| err.to_string()));
+/// Snapshot pushed on the download event stream.
+#[derive(Debug, Clone)]
+pub struct DownloadEventDto {
+    pub jobs: Vec<DownloadJobDto>,
+    pub revision: u32,
+}
+
+static CLIENT: OnceLock<Result<Arc<JmClient>, String>> = OnceLock::new();
+
+fn client() -> anyhow::Result<&'static Arc<JmClient>> {
+    let client =
+        CLIENT.get_or_init(|| JmClient::new().map(Arc::new).map_err(|err| err.to_string()));
     client
         .as_ref()
         .map_err(|err| anyhow::anyhow!("failed to initialize jm client: {err}"))
@@ -185,7 +210,7 @@ pub fn init_storage(data_dir: String, cache_dir: String) -> anyhow::Result<()> {
 
 /// Return a cached display page path, fetching/unscrambling if needed.
 pub fn get_page_path(chapter_id: i64, filename: String) -> anyhow::Result<String> {
-    let path = m18c_infra::page_cache::get_page_path(client()?, chapter_id, &filename)?;
+    let path = m18c_infra::page_cache::get_page_path(client()?.as_ref(), chapter_id, &filename)?;
     Ok(path.to_string_lossy().to_string())
 }
 
@@ -198,7 +223,7 @@ pub fn get_page_path_cancellable(
     filename: String,
 ) -> anyhow::Result<Option<String>> {
     let path = m18c_infra::page_cache::get_page_path_cancellable(
-        client()?,
+        client()?.as_ref(),
         request_id,
         chapter_id,
         &filename,
@@ -257,6 +282,123 @@ pub fn get_page(chapter_id: i64, filename: String) -> anyhow::Result<PageImageDt
         bytes: page.bytes,
         mime: page.mime,
     })
+}
+
+/// Queue one chapter download. Returns the existing job when it is already
+/// queued or downloaded.
+pub fn enqueue_chapter_download(
+    comic_id: i64,
+    comic_name: String,
+    cover_url: String,
+    chapter_id: i64,
+    chapter_title: String,
+) -> anyhow::Result<i64> {
+    let request = ChapterDownloadRequest {
+        comic_id,
+        comic_name,
+        cover_url,
+        chapter_id,
+        chapter_title,
+    };
+    let id = DownloadManager::global().enqueue(Arc::clone(client()?), request, None)?;
+    Ok(id)
+}
+
+/// Queue every chapter of a comic, or just the ids in `chapter_ids`.
+pub fn enqueue_comic_download(comic_id: i64, chapter_ids: Vec<i64>) -> anyhow::Result<Vec<i64>> {
+    let client = Arc::clone(client()?);
+    let comic = client.get_comic(comic_id)?;
+    let manager = DownloadManager::global();
+    let mut jobs = Vec::new();
+
+    for chapter in comic.chapters {
+        let chapter_id = chapter.id.get();
+        if !chapter_ids.is_empty() && !chapter_ids.contains(&chapter_id) {
+            continue;
+        }
+        let request = ChapterDownloadRequest {
+            comic_id,
+            comic_name: comic.name.clone(),
+            cover_url: comic.cover_url.clone(),
+            chapter_id,
+            chapter_title: chapter.title,
+        };
+        jobs.push(manager.enqueue(Arc::clone(&client), request, None)?);
+    }
+
+    Ok(jobs)
+}
+
+/// Current download queue snapshot.
+#[must_use]
+pub fn list_downloads() -> Vec<DownloadJobDto> {
+    DownloadManager::global()
+        .list()
+        .into_iter()
+        .map(download_job_dto)
+        .collect()
+}
+
+/// Pause a queued or running download.
+pub fn pause_download(id: i64) -> bool {
+    DownloadManager::global().pause(id)
+}
+
+/// Resume a paused download, or retry a failed one.
+pub fn resume_download(id: i64) -> bool {
+    DownloadManager::global().resume(id)
+}
+
+/// Remove a download and its partial files.
+pub fn remove_download(id: i64) -> bool {
+    DownloadManager::global().remove(id)
+}
+
+/// Push download snapshots to Flutter whenever progress or state changes.
+pub fn download_events(sink: StreamSink<DownloadEventDto>) {
+    thread::spawn(move || {
+        let mut revision = 0u32;
+        let mut last_signature: Option<String> = None;
+        loop {
+            let jobs = list_downloads();
+            let signature = jobs
+                .iter()
+                .map(|job| {
+                    format!(
+                        "{}:{}:{}:{}:{}",
+                        job.id, job.status, job.downloaded, job.total, job.error
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("|");
+
+            if last_signature.as_deref() != Some(signature.as_str()) {
+                revision = revision.wrapping_add(1);
+                if sink.add(DownloadEventDto { jobs, revision }).is_err() {
+                    // Dart cancelled the subscription.
+                    return;
+                }
+                last_signature = Some(signature);
+            }
+            thread::sleep(Duration::from_millis(400));
+        }
+    });
+}
+
+fn download_job_dto(job: m18c_infra::download::DownloadJob) -> DownloadJobDto {
+    DownloadJobDto {
+        id: job.id,
+        comic_id: job.comic_id,
+        comic_name: job.comic_name,
+        chapter_id: job.chapter_id,
+        chapter_title: job.chapter_title,
+        downloaded: job.downloaded,
+        total: job.total,
+        status: job.status.as_str().to_owned(),
+        error: job.error,
+        output_dir: job.output_dir.to_string_lossy().to_string(),
+        updated_at: job.updated_at,
+    }
 }
 
 /// Emits progress events on a background thread.

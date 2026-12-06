@@ -181,6 +181,8 @@ flutter test integration_test/network_test.dart -d linux
 | `flutter test integration_test/network_test.dart -d linux` | ✅（搜索/详情） |
 | Android 真机详情页 | ✅ 封面/简介/章节列表 |
 | Android 真机阅读器 | ✅ 翻页/预取/工具栏 |
+| Android 真机下载页 | ✅ 队列/进度/暂停/继续/删除，137/137 |
+| CLI 下载与断点 | ✅ 384524 中断后续传完成 137/137 |
 | CLI `login` | ✅ 一次成功（账号信息仅本地） |
 | `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 

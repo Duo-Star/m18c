@@ -146,9 +146,11 @@ cargo run -p m18c-xtask -- check-layers
 - 自绘页码 Scrubber（跟手拖动 + 页码气泡 + 按压光圈）：完成。
 - 拖动预取、`precacheImage`、解码尺寸限制、Rust 取消令牌：完成。
 - 阅读器红屏修复；CLI 章节下载基础版：完成。
+- 下载引擎 v1（队列/并发/暂停/继续/删除/元数据/事件流）：完成。
+- Flutter Downloads 页 + 详情页下载入口：完成。
 - 登录接口 + CLI 验证：完成（Flutter 登录页待做）。
 - Android 真机验证：完成（vivo V2465A / Android 15）。
-- 详情/阅读/下载/导出：待实现。
+- 详情/阅读/下载：完成；本地库存与导出待实现。
 
 ## 7. 后续
 

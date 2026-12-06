@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `client`, `download_job_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -112,6 +112,51 @@ Future<PageImageDto> getPage({
   filename: filename,
 );
 
+/// Queue one chapter download. Returns the existing job when it is already
+/// queued or downloaded.
+Future<PlatformInt64> enqueueChapterDownload({
+  required PlatformInt64 comicId,
+  required String comicName,
+  required String coverUrl,
+  required PlatformInt64 chapterId,
+  required String chapterTitle,
+}) => RustLib.instance.api.crateApiEnqueueChapterDownload(
+  comicId: comicId,
+  comicName: comicName,
+  coverUrl: coverUrl,
+  chapterId: chapterId,
+  chapterTitle: chapterTitle,
+);
+
+/// Queue every chapter of a comic, or just the ids in `chapter_ids`.
+Future<Int64List> enqueueComicDownload({
+  required PlatformInt64 comicId,
+  required Int64List chapterIds,
+}) => RustLib.instance.api.crateApiEnqueueComicDownload(
+  comicId: comicId,
+  chapterIds: chapterIds,
+);
+
+/// Current download queue snapshot.
+Future<List<DownloadJobDto>> listDownloads() =>
+    RustLib.instance.api.crateApiListDownloads();
+
+/// Pause a queued or running download.
+Future<bool> pauseDownload({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiPauseDownload(id: id);
+
+/// Resume a paused download, or retry a failed one.
+Future<bool> resumeDownload({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiResumeDownload(id: id);
+
+/// Remove a download and its partial files.
+Future<bool> removeDownload({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiRemoveDownload(id: id);
+
+/// Push download snapshots to Flutter whenever progress or state changes.
+Stream<DownloadEventDto> downloadEvents() =>
+    RustLib.instance.api.crateApiDownloadEvents();
+
 /// Emits progress events on a background thread.
 ///
 /// The stream is used by the Flutter shell to validate event delivery and
@@ -211,6 +256,85 @@ class DemoProgress {
           current == other.current &&
           total == other.total &&
           message == other.message;
+}
+
+/// Snapshot pushed on the download event stream.
+class DownloadEventDto {
+  final List<DownloadJobDto> jobs;
+  final int revision;
+
+  const DownloadEventDto({required this.jobs, required this.revision});
+
+  @override
+  int get hashCode => jobs.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DownloadEventDto &&
+          runtimeType == other.runtimeType &&
+          jobs == other.jobs &&
+          revision == other.revision;
+}
+
+/// One chapter download job shown in Flutter.
+class DownloadJobDto {
+  final PlatformInt64 id;
+  final PlatformInt64 comicId;
+  final String comicName;
+  final PlatformInt64 chapterId;
+  final String chapterTitle;
+  final int downloaded;
+  final int total;
+  final String status;
+  final String error;
+  final String outputDir;
+  final BigInt updatedAt;
+
+  const DownloadJobDto({
+    required this.id,
+    required this.comicId,
+    required this.comicName,
+    required this.chapterId,
+    required this.chapterTitle,
+    required this.downloaded,
+    required this.total,
+    required this.status,
+    required this.error,
+    required this.outputDir,
+    required this.updatedAt,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      comicId.hashCode ^
+      comicName.hashCode ^
+      chapterId.hashCode ^
+      chapterTitle.hashCode ^
+      downloaded.hashCode ^
+      total.hashCode ^
+      status.hashCode ^
+      error.hashCode ^
+      outputDir.hashCode ^
+      updatedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DownloadJobDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          comicId == other.comicId &&
+          comicName == other.comicName &&
+          chapterId == other.chapterId &&
+          chapterTitle == other.chapterTitle &&
+          downloaded == other.downloaded &&
+          total == other.total &&
+          status == other.status &&
+          error == other.error &&
+          outputDir == other.outputDir &&
+          updatedAt == other.updatedAt;
 }
 
 /// One decoded, un-scrambled page.

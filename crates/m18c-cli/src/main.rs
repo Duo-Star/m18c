@@ -1,7 +1,11 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use m18c_app::domain::{self, SearchSort};
+use m18c_infra::download::{ChapterDownloadRequest, DownloadJob, DownloadManager, DownloadStatus};
 use m18c_infra::{DEFAULT_MIRRORS, JmClient};
 
 #[derive(Debug, Parser)]
@@ -51,13 +55,18 @@ enum Command {
         #[arg(long)]
         password: Option<String>,
     },
-    /// Download a chapter's pages (CLI slice)
+    /// Download a comic, or only selected chapters
     Download {
-        chapter_id: i64,
+        comic_id: i64,
+        /// Chapter id to download; repeat for multiple. Omit for all chapters.
+        #[arg(long = "chapter")]
+        chapters: Vec<i64>,
+        /// Maximum number of chapters to queue (0 = all).
+        #[arg(long = "limit-chapters", alias = "limit", default_value_t = 0)]
+        limit_chapters: usize,
+        /// Output root: each comic/chapter gets its own subdirectory.
         #[arg(long, default_value = ".")]
         out: PathBuf,
-        #[arg(long)]
-        limit: Option<usize>,
     },
     /// Diagnose platform, proxies and mirrors
     Doctor,
@@ -177,30 +186,113 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Some(Command::Download {
-            chapter_id,
+            comic_id,
+            chapters,
+            limit_chapters,
             out,
-            limit,
         }) => {
-            let client = JmClient::new()?;
-            let report = m18c_infra::download::download_chapter(&client, chapter_id, &out, limit)?;
+            let client = Arc::new(JmClient::new()?);
+            let comic = client.get_comic(comic_id)?;
+            let mut selected: Vec<_> = comic
+                .chapters
+                .iter()
+                .filter(|chapter| chapters.is_empty() || chapters.contains(&chapter.id.get()))
+                .cloned()
+                .collect();
+
+            if !chapters.is_empty() {
+                let found: Vec<i64> = selected.iter().map(|chapter| chapter.id.get()).collect();
+                let missing: Vec<i64> = chapters
+                    .iter()
+                    .copied()
+                    .filter(|id| !found.contains(id))
+                    .collect();
+                if !missing.is_empty() {
+                    anyhow::bail!("chapter id(s) not found in comic {comic_id}: {missing:?}");
+                }
+            }
+            if limit_chapters > 0 {
+                selected.truncate(limit_chapters);
+            }
+            if selected.is_empty() {
+                anyhow::bail!("no chapters selected for comic {comic_id}");
+            }
+
+            if !cli.json {
+                println!(
+                    "{} ({}) · {} chapter(s) -> {}",
+                    comic.name,
+                    comic.id,
+                    selected.len(),
+                    out.display()
+                );
+            }
+
+            let manager = DownloadManager::global();
+            let mut ids = Vec::with_capacity(selected.len());
+            for chapter in &selected {
+                let request = ChapterDownloadRequest {
+                    comic_id,
+                    comic_name: comic.name.clone(),
+                    cover_url: comic.cover_url.clone(),
+                    chapter_id: chapter.id.get(),
+                    chapter_title: chapter.title.clone(),
+                };
+                let id = manager.enqueue(Arc::clone(&client), request, Some(out.clone()))?;
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+
+            let mut seen: HashMap<i64, (DownloadStatus, u32, u32)> = HashMap::new();
+            loop {
+                let mut done = true;
+                for id in &ids {
+                    let Some(job) = manager.get(*id) else {
+                        continue;
+                    };
+                    let key = (job.status, job.downloaded, job.total);
+                    if seen.get(id) != Some(&key) {
+                        seen.insert(*id, key);
+                        if !cli.json {
+                            print_download_line(&job);
+                        }
+                    }
+                    if !job.status.is_terminal() {
+                        done = false;
+                    }
+                }
+                if done {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(400));
+            }
+
+            let jobs: Vec<DownloadJob> = ids.iter().filter_map(|id| manager.get(*id)).collect();
+            let failed = jobs
+                .iter()
+                .filter(|job| job.status == DownloadStatus::Failed)
+                .count();
+
             if cli.json {
-                println!(
-                    "{{\"chapter_id\":{},\"title\":\"{}\",\"downloaded\":{},\"available\":{},\"output_dir\":\"{}\"}}",
-                    report.chapter_id,
-                    report.title.replace('"', "\\\""),
-                    report.downloaded,
-                    report.available,
-                    report.output_dir.display()
-                );
+                let value: Vec<_> = jobs.iter().map(download_json).collect();
+                println!("{}", serde_json::to_string_pretty(&value)?);
             } else {
+                let completed = jobs.len().saturating_sub(failed);
                 println!(
-                    "{} ({}) -> {} [{}/{}]",
-                    report.title,
-                    report.chapter_id,
-                    report.output_dir.display(),
-                    report.downloaded,
-                    report.available
+                    "done: {completed}/{} chapter(s), failed {failed}",
+                    jobs.len()
                 );
+                for job in jobs
+                    .iter()
+                    .filter(|job| job.status == DownloadStatus::Failed)
+                {
+                    println!("  failed {}: {}", job.chapter_id, job.error);
+                }
+            }
+
+            if failed > 0 {
+                anyhow::bail!("{failed} chapter download(s) failed");
             }
         }
         Some(Command::Doctor) => {
@@ -217,6 +309,42 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn print_download_line(job: &DownloadJob) {
+    let title = if job.chapter_title.is_empty() {
+        format!("chapter {}", job.chapter_id)
+    } else {
+        job.chapter_title.clone()
+    };
+    let error = if job.error.is_empty() {
+        String::new()
+    } else {
+        format!(" — {}", job.error)
+    };
+    println!(
+        "[{:>4}/{}] {} · {}{}",
+        job.downloaded,
+        job.total,
+        title,
+        job.status.as_str(),
+        error
+    );
+}
+
+fn download_json(job: &DownloadJob) -> serde_json::Value {
+    serde_json::json!({
+        "id": job.id,
+        "comic_id": job.comic_id,
+        "comic_name": job.comic_name,
+        "chapter_id": job.chapter_id,
+        "chapter_title": job.chapter_title,
+        "downloaded": job.downloaded,
+        "total": job.total,
+        "status": job.status.as_str(),
+        "error": job.error,
+        "output_dir": job.output_dir.display().to_string(),
+    })
 }
 
 fn truncate(value: &str, max_chars: usize) -> String {

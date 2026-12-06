@@ -12,15 +12,19 @@
 - 阅读页磁盘缓存、阅读进度、续读
 - 阅读器分页、预取、取消令牌、拖动预览、页码 Scrubber
 - 登录接口（后端 + CLI，单次真机验证）
-- CLI：搜索、详情、章节列表、单页下载、整章下载（基础版）
+- CLI：搜索、详情、章节列表、单页下载、漫画/章节下载（含断点）
+- 下载引擎 v1：队列、并发、暂停/继续/删除、`comic.json` / `chapter.json`、事件流
+- Flutter Downloads 页与详情页下载入口
 - Android 真机验证（vivo V2465A / Android 15）
 
 未完成：
 
+- 下载队列持久化与启动恢复
+- 自动重试/退避、速度统计、Ctrl-C 优雅退出
+- 本地库存扫描、本地阅读
 - Flutter 登录页、收藏夹、每周必看
-- 下载队列 / 断点续传 / 元数据 / 本地库存
 - CBZ / PDF 导出
-- 设置页（线路、代理、目录）
+- 设置页（线路、代理、目录、格式）
 - 阅读历史、书签、章节切换
 
 ## 2. 目录速览
@@ -36,7 +40,7 @@ m18c/
 │   ├── m18c-cli/        CLI
 │   └── m18c-xtask/      分层检查
 ├── app/                 Flutter 应用
-│   ├── lib/pages/       search、comic_detail、chapter_reader
+│   ├── lib/pages/       search、comic_detail、chapter_reader、downloads
 │   ├── lib/widgets/     page_scrubber
 │   └── lib/src/rust/    FRB 生成代码
 └── dev_doc/
@@ -79,7 +83,8 @@ cargo run -p m18c-cli -- --json search 384524
 cargo run -p m18c-cli -- comic 384524
 cargo run -p m18c-cli -- pages 384524
 cargo run -p m18c-cli -- page 384524 00001.webp --out /tmp/page1.jpg
-cargo run -p m18c-cli -- download 384524 --out /tmp/dl --limit 2
+cargo run -p m18c-cli -- download 384524 --out /tmp/dl --limit-chapters 1
+cargo run -p m18c-cli -- download 384524 --chapter 384524 --out /tmp/dl
 cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 ```
 
@@ -88,7 +93,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 
 ## 4. 关键实现点
 
-- `JmClient` 自带 Tokio runtime，FRB 同步调用在 worker 线程执行。
+- `JmClient` 自带 Tokio runtime，FRB 同步调用在 worker 线程执行；bridge 侧用 `Arc<JmClient>` 共享登录 Cookie。
 - 多线路回退：`DEFAULT_MIRRORS`，成功线路缓存。
 - 图片：下载 → WebP 解码 → 纵向拼块 → JPEG → 磁盘缓存。
 - 阅读：`PageScrubber` 拖动预览，120ms 节流预取目标页。
@@ -98,41 +103,64 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 - 存储根：Flutter `path_provider` 获取，`initStorage()` 注入 Rust。
 - 阅读解码宽度：`ResizeImage(width = 屏幕物理宽度 × 1.5)`。
 
-## 5. 本轮修复
+### 下载引擎 v1
 
-- 打开阅读器时的红屏 `Null Check operator used on a null value`：
-  根因是底部栏杆在 `_chapter == null` 时仍求值 `_chapter!.images.length`。
-  已用 `if (_chapter != null)` 包裹整个底部 `Positioned`。
-- Scrubber 视觉：去掉拇指中心白圆；拖动时增加按压光圈。
-- P1：拖动预取 + `precacheImage`。
-- P2：Rust 取消令牌 + 预取消竞态处理。
-- 下载基础版：`download_chapter` + CLI `download`，复用页缓存，支持 `--limit`。
+```text
+m18c-infra/src/download.rs
+  DownloadManager::global()
+  enqueue(client, request, root)
+  pause / resume / remove / list / get
+  dispatch -> 最多 2 个活动章节
+  run_job -> 每章最多 4 个页面 worker
+  page_cache::get_page_path -> 已存在页跳过
+```
+
+- 目录：`<downloads_root>/<comic_id>/<chapter_id>/0001.jpg`
+- `downloads_root` 默认 `<data_dir>/downloads`；CLI 可用 `--out` 覆盖
+- 漫画元数据：`<comic_id>/comic.json`
+- 章节元数据：`<chapter_id>/chapter.json`（图片原名、页数、已下载、完成）
+- 两处元数据都用 `storage::write_atomic` 原子写
+- 同一漫画/章节重复入队会返回已有 job id
+- 删除会清理章节目录并从 `comic.json` 移除条目
+- bridge：`enqueueChapterDownload` / `enqueueComicDownload` / `listDownloads` /
+  `pauseDownload` / `resumeDownload` / `removeDownload` / `downloadEvents`
+- Flutter：Downloads 页通过 `downloadEvents()` 订阅快照，详情页可下载全部或单章
+
+## 5. 本轮完成
+
+- 下载引擎 v1（队列/并发/暂停/继续/删除/断点/元数据）
+- CLI `download` 改为漫画级：`--chapter` 多选、`--limit-chapters`、`--out`
+- bridge 下载 DTO、命令与事件流
+- Flutter Downloads 页（进度、状态、暂停/继续/重试/删除）
+- 详情页下载全部 + 单章下载按钮
+- CLI 本地验证：384524 下载 49 页后中断，再次运行跳过已有页并完成 137/137
+- Android 真机：下载 137 页、暂停/继续、完成、删除并清理文件
 
 ## 6. 已知问题
 
-1. 远距离快速甩页时，目标页若未被预取到，松手后仍可能短暂黑屏等待。
-2. 下载还没有队列、断点续传元数据、并发控制、comic 级下载。
-3. 下载输出为拼块后的 JPEG，不是原始 WebP；后续需要与“下载格式”配置统一。
-4. 登录只在 Rust/CLI 验证；Flutter 登录页/会话状态未接。
-5. `m18c-core` 仍很薄，下载/阅读状态机主要在 Flutter/infra。
-6. 没有设置页、没有线路/代理配置 UI。
-7. 图片缓存目录没有容量上限/清理策略。
-8. 无文件日志（CLI 有 tracing，但无滚动文件）。
+1. 下载队列只在内存中，重启后不会恢复任务列表；已完成的章节仍可通过元数据/文件续传。
+2. 下载输出为拼块后的 JPEG（GIF 原样），不是原始 WebP；格式/质量配置未接入。
+3. 页面下载经过页缓存，内存占用随单页解码大小增长；尚未做流式落盘。
+4. 自动重试/退避、全局速度、最小间隔未实现；失败任务需手动 resume。
+5. 删除任务没有二次确认；Flutter 侧点击即删。
+6. 登录只在 Rust/CLI 验证；Flutter 登录页/会话状态未接。
+7. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
+8. 没有设置页、没有线路/代理配置 UI。
+9. 图片缓存目录没有容量上限/清理策略。
+10. 无文件日志（CLI 有 tracing，但无滚动文件）。
 
 ## 7. 下一步建议（按优先级）
 
-1. **下载引擎 v1**
-   - `DownloadManager`：队列、并发、暂停/继续/删除
-   - 章节/图片任务状态、事件流（FRB Stream）
-   - 断点续传（目标文件已存在跳过）
-   - 下载目录 + 元数据（`comic.json` / `chapter.json`）
-2. **Flutter 下载页**
-   - 进度列表、暂停/继续、打开目录
-3. **本地库存**
-   - 扫描元数据、列出已下载章节、阅读本地
-4. **Flutter 登录页 + 收藏夹**
-5. **导出 CBZ/PDF**
-6. **设置页（线路/代理/目录/格式）**
+1. **下载队列持久化 + 启动恢复**
+   - `downloads.json`（原子写、去抖）
+   - 启动时 `running → queued`，重新入队
+2. **本地库存 + 本地阅读**
+   - 扫描 `comic.json`，列出已下载章节
+   - 阅读器优先读已下载目录
+3. **Flutter 登录页 + 收藏夹**
+4. **导出 CBZ/PDF**
+5. **设置页（线路/代理/目录/格式）**
+6. **自动重试、速度统计、Ctrl-C 优雅退出**
 
 ## 8. 本地敏感信息
 
@@ -143,6 +171,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 ## 9. 最近提交
 
 ```text
+536508e fix: guard reader chrome before chapter loads; add CLI download slice
 095509d feat: prefetch and cancel reader page loads, polish scrubber
 37e5898 perf: replace reader slider with custom finger-tracking scrubber
 9aefcce feat: cache reader pages and persist reading progress

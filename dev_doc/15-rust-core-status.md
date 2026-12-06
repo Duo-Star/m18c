@@ -1,7 +1,7 @@
 # 15 Rust 内核现状
 
 > 更新时间：2026-12-06
-> 阶段：Phase 1 第一条纵切（搜索）已完成
+> 阶段：Phase 3 下载引擎 v1 已落地
 
 ## 1. 已完成
 
@@ -9,10 +9,10 @@
 |---|---|---|
 | `m18c-domain` | ✅ 基础 | `ComicId` / `ChapterId` / `PageIndex`、`AppError` / `ErrorCode`、`SearchSort`、`SearchComic` / `SearchPage`、`ComicDetail` / `ChapterSummary` |
 | `m18c-core` | ◐ 骨架 | `Clock` / `EventSink` 端口；下载/阅读/库/导出的状态机尚未实现 |
-| `m18c-infra` | ✅ 网络纵切 | 签名、AES-256-ECB 解密、reqwest + rustls、多线路回退、`/search`、`/album`、JM 号 redirect |
+| `m18c-infra` | ✅ 网络纵切 | 签名、AES-256-ECB 解密、reqwest + rustls、多线路回退、`/search`、`/album`、JM 号 redirect、页缓存、阅读进度、下载引擎 |
 | `m18c-app` | ◐ 骨架 | 版本 banner；应用服务/AppState 尚未实现 |
-| `m18c-bridge` | ✅ 搜索/详情/阅读 | `searchComics` / `getComic` / `getChapter` / `getPage` / `login` + demo 接口 |
-| `m18c-cli` | ✅ 搜索/详情/章节/登录 | `search` / `comic` / `pages` / `page` / `login` / `doctor` |
+| `m18c-bridge` | ✅ 搜索/详情/阅读/下载 | 搜索、详情、章节、页面、登录、下载队列与事件流 |
+| `m18c-cli` | ✅ 搜索/详情/章节/登录/下载 | `search` / `comic` / `pages` / `page` / `login` / `download` / `doctor` |
 | `m18c-xtask` | ✅ | 分层依赖检查 |
 
 ## 2. 已验证
@@ -50,6 +50,8 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 搜索 `384524`
 - 结果卡片显示封面、标题、作者、分类
 - 深色 Material 3 UI 正常
+- 下载页：下载 137 页、暂停、继续、完成、删除
+- 权限清理后重下，断点跳过已有页
 
 ## 3. 未完成
 
@@ -60,10 +62,9 @@ Android 真机（vivo V2465A / Android 15）已实测：
 | 收藏夹 | ☐ |
 | 漫画详情桥接 + Flutter 详情页 | ✅（封面/作者/标签/简介/章节列表） |
 | 章节详情 / scramble_id / 图片 URL | ✅（`/chapter` + `/chapter_view_template`） |
-| 下载引擎 / 队列 / 断点续传 | ☐ |
+| 下载引擎 / 队列 / 断点续传 | ✅ v1：队列、并发、暂停/继续/删除、`comic.json`/`chapter.json`、已存在页跳过；队列持久化待做 |
 | 图片管线 / 阅读器 | ◐ 单页下载/拼块/JPEG + 磁盘页缓存 + Flutter 分页阅读 + 进度持久化 |
-| 下载引擎 | ◐ 基础版：按章节下载到目录，复用页缓存；队列/并发/元数据待做 |
-| 本地库 / 元数据 | ☐ |
+| 本地库 / 元数据 | ◐ 元数据已写入，扫描/索引/本地阅读待做 |
 | CBZ/PDF 导出 | ☐ |
 | 配置 / 线路探测 / 代理设置 | ☐（当前为默认线路回退） |
 | 日志 / 诊断 | ☐（CLI 初始化了 tracing，但无文件日志） |
@@ -80,9 +81,14 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 阅读器底部已改为自绘 `PageScrubber`，拖动跟手、拖动时显示页码气泡。
 - 真机验证：退出阅读器再进入会恢复到上次页码。
 - 阅读路径已改成“Rust 写缓存文件 + Flutter `Image.file`”；`getPage` 仍保留用于调试/测试。
+- 下载引擎：单 dispatcher + 最多 2 个活动章节 + 每章 4 个页面 worker；页面复用 `page_cache`，目标文件已存在则跳过。
+- 下载目录：`<root>/<comic_id>/<chapter_id>/NNNN.jpg`，同目录写 `chapter.json`，漫画目录写 `comic.json`；两者都原子写。
+- 下载事件：bridge `download_events` 每 400ms 推送变化快照，Flutter Downloads 页直接消费。
 
 ## 5. 下一步建议
 
-1. 阅读器完善：预取窗口、快速跳页取消、本地缓存、阅读进度。
-2. Flutter 登录页 + 会话状态。
-3. 下载引擎（复用图片管线）。
+1. 下载队列持久化与启动恢复（P3-03/P3-04）。
+2. 本地库存扫描 + 本地阅读（P4-01/P2-05）。
+3. Flutter 登录页 + 收藏夹。
+4. 自动重试/退避与下载速度统计。
+5. CBZ/PDF 导出。
