@@ -24,6 +24,7 @@
 | [12-reader.md](12-reader.md) | 即时漫画浏览（阅读器）的设计、交互、缓存与测试 | 开发 |
 | [13-phase0-verification.md](13-phase0-verification.md) | Phase 0 实施与验证记录 | 所有人 |
 | [14-tech-stack-flutter.md](14-tech-stack-flutter.md) | 技术栈迁移：Flutter UI + Rust 核心（权威） | 所有人 |
+| [15-rust-core-status.md](15-rust-core-status.md) | Rust 内核实现现状 | 所有人 |
 
 ## 2. 一句话定位
 

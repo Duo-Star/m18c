@@ -16,6 +16,7 @@ flutter_rust_bridge = "=2.13.0"
 m18c-app.workspace = true
 m18c-domain.workspace = true
 m18c-core.workspace = true
+m18c-infra.workspace = true
 anyhow.workspace = true
 
 [lints]

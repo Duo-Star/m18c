@@ -36,7 +36,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DemoProgress dco_decode_demo_progress(dynamic raw);
 
   @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<SearchComicDto> dco_decode_list_search_comic_dto(dynamic raw);
+
+  @protected
+  SearchComicDto dco_decode_search_comic_dto(dynamic raw);
+
+  @protected
+  SearchPageDto dco_decode_search_page_dto(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -62,7 +74,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DemoProgress sse_decode_demo_progress(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<SearchComicDto> sse_decode_list_search_comic_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SearchComicDto sse_decode_search_comic_dto(SseDeserializer deserializer);
+
+  @protected
+  SearchPageDto sse_decode_search_page_dto(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -98,10 +124,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_demo_progress(DemoProgress self, SseSerializer serializer);
 
   @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_search_comic_dto(
+    List<SearchComicDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_search_comic_dto(
+    SearchComicDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_search_page_dto(SearchPageDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

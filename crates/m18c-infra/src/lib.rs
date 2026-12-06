@@ -1,13 +1,18 @@
 //! Concrete adapters for m18c.
 //!
-//! Phase 0 contains only a system clock. Network, storage and platform
-//! adapters are added in later phases.
+//! Phase 1 starts with the jmcomic API client. Network, storage and platform
+//! adapters grow here; `m18c-core` remains free of concrete I/O.
 
 #![forbid(unsafe_code)]
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use m18c_core::ports::Clock;
+
+pub mod crypto;
+pub mod jm;
+
+pub use jm::{DEFAULT_MIRRORS, JmClient, JmError};
 
 /// Clock backed by the operating system.
 #[derive(Debug, Default, Clone, Copy)]

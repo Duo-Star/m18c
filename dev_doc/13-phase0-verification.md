@@ -119,6 +119,41 @@ egui/eframe 方案已被放弃，改为：
 3. 生成的 `frb_generated.rs` 含 `unsafe`，workspace `unsafe_code = "deny"` 下需对模块 `#[allow(unsafe_code)]`。
 4. 自动注入的 `mod frb_generated;` 必须放在 crate 文档注释之后，否则 `E0753`。
 
+### 2.8 Phase 1 第一条纵切：搜索
+
+已实现：
+
+- Rust `m18c-infra`：
+  - 签名 `md5(ts + secret)`
+  - AES-256-ECB 解密 + PKCS#7 校验
+  - `/search` 接口、`/album` 接口
+  - 多线路回退（默认从 `www.cdnhth.net` / `www.cdnbea.net` 开始）
+  - JM 号搜索（`/search` 返回 redirect → 拉取 `/album`）
+- Rust `m18c-bridge`：`searchComics(keyword, page, sort)` DTO
+- Rust CLI：`m18c search` 可用，支持 `--json`
+- Flutter：搜索页（关键词、排序、分页、封面、加载/错误/空状态）
+
+实测：
+
+```text
+m18c search "蓦然回首"     -> 2 条
+m18c --json search 384524  -> 1 条（驀然回首）
+```
+
+Android 真机（vivo V2465A / Android 15）实测：
+
+- 安装 APK 成功，应用启动。
+- Rust bridge online。
+- 搜索 `384524` 返回 1 条结果，封面/标题/作者正常。
+- 深色 Material 3 布局与底部导航正常。
+
+Flutter 网络集成测试：
+
+```text
+flutter test integration_test/network_test.dart -d linux
+-> search by JM id / keyword search 均通过
+```
+
 ## 3. 验证结果
 
 | 命令 | 结果 |
@@ -132,6 +167,8 @@ egui/eframe 方案已被放弃，改为：
 | `flutter analyze` / `flutter test` | ✅ |
 | `flutter test integration_test/bridge_test.dart -d linux` | ✅ |
 | `flutter build apk --debug --target-platform android-arm64` | ✅ 产出 app-debug.apk |
+| CLI `search` / `--json search` | ✅ 真实接口返回 |
+| `flutter test integration_test/network_test.dart -d linux` | ✅ |
 | `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 
 ## 4. 偏差与决策

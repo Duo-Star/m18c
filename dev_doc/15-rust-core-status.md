@@ -1,0 +1,78 @@
+# 15 Rust 内核现状
+
+> 更新时间：2026-12-06
+> 阶段：Phase 1 第一条纵切（搜索）已完成
+
+## 1. 已完成
+
+| 模块 | 状态 | 说明 |
+|---|---|---|
+| `m18c-domain` | ✅ 基础 | `ComicId` / `ChapterId` / `PageIndex`、`AppError` / `ErrorCode`、`SearchSort`、`SearchComic` / `SearchPage`、`ComicDetail` / `ChapterSummary` |
+| `m18c-core` | ◐ 骨架 | `Clock` / `EventSink` 端口；下载/阅读/库/导出的状态机尚未实现 |
+| `m18c-infra` | ✅ 网络纵切 | 签名、AES-256-ECB 解密、reqwest + rustls、多线路回退、`/search`、`/album`、JM 号 redirect |
+| `m18c-app` | ◐ 骨架 | 版本 banner；应用服务/AppState 尚未实现 |
+| `m18c-bridge` | ✅ 搜索 | `coreVersion` / `greet` / `echoAsync` / `failDemo` / `demoProgress` / `searchComics` |
+| `m18c-cli` | ◐ 搜索 | `search`（人类可读 + `--json`）、`doctor`；`comic` / `pages` 仍是占位 |
+| `m18c-xtask` | ✅ | 分层依赖检查 |
+
+## 2. 已验证
+
+```bash
+# Rust
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p m18c-xtask -- check-layers
+
+# CLI
+cargo run -p m18c-cli -- search "蓦然回首"
+cargo run -p m18c-cli -- --json search 384524
+
+# Flutter / FRB
+cd app
+flutter analyze
+flutter test
+flutter test integration_test/bridge_test.dart -d linux
+flutter test integration_test/network_test.dart -d linux
+
+# Android
+flutter build apk --debug --target-platform android-arm64
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+```
+
+Android 真机（vivo V2465A / Android 15）已实测：
+
+- Rust bridge online
+- 搜索 `384524`
+- 结果卡片显示封面、标题、作者、分类
+- 深色 Material 3 UI 正常
+
+## 3. 未完成
+
+| 模块 | 状态 |
+|---|---|
+| 登录 / Cookie / 用户信息 | ☐ |
+| 每周必看 | ☐ |
+| 收藏夹 | ☐ |
+| 漫画详情桥接 + Flutter 详情页 | ☐（Rust 已有 `/album` 解析） |
+| 章节详情 / scramble_id / 图片 URL | ☐ |
+| 下载引擎 / 队列 / 断点续传 | ☐ |
+| 图片管线 / 阅读器 | ☐ |
+| 本地库 / 元数据 | ☐ |
+| CBZ/PDF 导出 | ☐ |
+| 配置 / 线路探测 / 代理设置 | ☐（当前为默认线路回退） |
+| 日志 / 诊断 | ☐（CLI 初始化了 tracing，但无文件日志） |
+
+## 4. 已知取舍
+
+- `JmClient` 在 bridge 侧是全局单例，内部持有 Tokio runtime；FRB 调用在 worker 上阻塞执行，不阻塞 Flutter UI。
+- 线路目前是“按顺序回退 + 记住成功线路”，还没有并发探测/健康缓存。
+- 搜索只做关键词与 JM 号；分页已支持；排序支持 4 种。
+- 封面使用固定图片域名，Flutter `Image.network` 直接加载。
+- 代理尚未接入配置，当前依赖系统/环境（桌面）或设备网络（Android）。
+
+## 5. 下一步建议
+
+1. 桥接 `get_comic`，做 Flutter 详情页（封面、作者、标签、章节列表）。
+2. 章节详情 + `scramble_id` + 图片 URL，进入阅读器。
+3. 再实现下载引擎（复用图片管线）。

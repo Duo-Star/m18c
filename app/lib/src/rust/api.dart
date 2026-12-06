@@ -7,7 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `client`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -22,6 +23,19 @@ Future<String> echoAsync({required String value}) =>
 
 /// Fails on purpose, to verify Rust -> Dart error mapping.
 Future<void> failDemo() => RustLib.instance.api.crateApiFailDemo();
+
+/// Search comics by keyword.
+///
+/// Runs on a FRB worker thread; the underlying client owns a Tokio runtime.
+Future<SearchPageDto> searchComics({
+  required String keyword,
+  required int page,
+  required String sort,
+}) => RustLib.instance.api.crateApiSearchComics(
+  keyword: keyword,
+  page: page,
+  sort: sort,
+);
 
 /// Emits progress events on a background thread.
 ///
@@ -53,4 +67,69 @@ class DemoProgress {
           current == other.current &&
           total == other.total &&
           message == other.message;
+}
+
+/// One comic in the Flutter search list.
+class SearchComicDto {
+  final PlatformInt64 id;
+  final String name;
+  final String author;
+  final String category;
+  final String categorySub;
+  final String coverUrl;
+
+  const SearchComicDto({
+    required this.id,
+    required this.name,
+    required this.author,
+    required this.category,
+    required this.categorySub,
+    required this.coverUrl,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      author.hashCode ^
+      category.hashCode ^
+      categorySub.hashCode ^
+      coverUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchComicDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          author == other.author &&
+          category == other.category &&
+          categorySub == other.categorySub &&
+          coverUrl == other.coverUrl;
+}
+
+/// One page of search results.
+class SearchPageDto {
+  final String keyword;
+  final PlatformInt64 total;
+  final List<SearchComicDto> comics;
+
+  const SearchPageDto({
+    required this.keyword,
+    required this.total,
+    required this.comics,
+  });
+
+  @override
+  int get hashCode => keyword.hashCode ^ total.hashCode ^ comics.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchPageDto &&
+          runtimeType == other.runtimeType &&
+          keyword == other.keyword &&
+          total == other.total &&
+          comics == other.comics;
 }

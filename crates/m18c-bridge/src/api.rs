@@ -1,9 +1,12 @@
 //! Public bridge API consumed by Flutter through `flutter_rust_bridge`.
 
+use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
 use crate::frb_generated::StreamSink;
+use m18c_domain::SearchSort;
+use m18c_infra::JmClient;
 
 /// Lightweight progress event used by the Phase 0 integration spike.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,6 +14,34 @@ pub struct DemoProgress {
     pub current: u32,
     pub total: u32,
     pub message: String,
+}
+
+/// One comic in the Flutter search list.
+#[derive(Debug, Clone)]
+pub struct SearchComicDto {
+    pub id: i64,
+    pub name: String,
+    pub author: String,
+    pub category: String,
+    pub category_sub: String,
+    pub cover_url: String,
+}
+
+/// One page of search results.
+#[derive(Debug, Clone)]
+pub struct SearchPageDto {
+    pub keyword: String,
+    pub total: i64,
+    pub comics: Vec<SearchComicDto>,
+}
+
+static CLIENT: OnceLock<Result<JmClient, String>> = OnceLock::new();
+
+fn client() -> anyhow::Result<&'static JmClient> {
+    let client = CLIENT.get_or_init(|| JmClient::new().map_err(|err| err.to_string()));
+    client
+        .as_ref()
+        .map_err(|err| anyhow::anyhow!("failed to initialize jm client: {err}"))
 }
 
 /// Returns the shared Rust version string.
@@ -33,6 +64,32 @@ pub async fn echo_async(value: String) -> String {
 /// Fails on purpose, to verify Rust -> Dart error mapping.
 pub fn fail_demo() -> anyhow::Result<()> {
     anyhow::bail!("this is an intentional bridge error")
+}
+
+/// Search comics by keyword.
+///
+/// Runs on a FRB worker thread; the underlying client owns a Tokio runtime.
+pub fn search_comics(keyword: String, page: u32, sort: String) -> anyhow::Result<SearchPageDto> {
+    let sort = SearchSort::parse(&sort)
+        .ok_or_else(|| anyhow::anyhow!("invalid sort: {sort} (latest|views|pictures|likes)"))?;
+    let page = client()?.search(&keyword, page, sort)?;
+
+    Ok(SearchPageDto {
+        keyword: page.keyword,
+        total: page.total,
+        comics: page
+            .comics
+            .into_iter()
+            .map(|comic| SearchComicDto {
+                id: comic.id.get(),
+                name: comic.name,
+                author: comic.author,
+                category: comic.category,
+                category_sub: comic.category_sub,
+                cover_url: comic.cover_url,
+            })
+            .collect(),
+    })
 }
 
 /// Emits progress events on a background thread.
@@ -73,5 +130,10 @@ mod tests {
         let text = greet("m18c".to_owned());
         assert!(text.contains("m18c"));
         assert!(text.contains(core_version().as_str()));
+    }
+
+    #[test]
+    fn invalid_sort_is_rejected() {
+        assert!(search_comics("test".to_owned(), 1, "nope".to_owned()).is_err());
     }
 }

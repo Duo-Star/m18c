@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/pages/bridge_page.dart';
+import 'package:m18c/pages/search_page.dart';
 import 'package:m18c/pages/placeholder_page.dart';
 
 class AppShell extends StatefulWidget {
@@ -17,7 +18,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 3;
+  int _index = 0;
 
   static const _destinations = <_Destination>[
     _Destination(
@@ -55,7 +56,26 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final page = _buildPage();
+    final pages = <Widget>[
+      const SearchPage(),
+      PlaceholderPage(
+        title: _destinations[1].label,
+        icon: _destinations[1].selectedIcon,
+        description: _destinations[1].description,
+      ),
+      PlaceholderPage(
+        title: _destinations[2].label,
+        icon: _destinations[2].selectedIcon,
+        description: _destinations[2].description,
+      ),
+      const BridgePage(),
+      PlaceholderPage(
+        title: _destinations[4].label,
+        icon: _destinations[4].selectedIcon,
+        description: _destinations[4].description,
+      ),
+    ];
+    final page = IndexedStack(index: _index, children: pages);
 
     return Scaffold(
       appBar: AppBar(
@@ -114,18 +134,6 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _buildPage() {
-    if (_index == 3) {
-      return const BridgePage();
-    }
-
-    final item = _destinations[_index];
-    return PlaceholderPage(
-      title: item.label,
-      icon: item.selectedIcon,
-      description: item.description,
-    );
-  }
 }
 
 class _Destination {
