@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use m18c_core::ports::Clock;
 
 pub mod crypto;
+pub mod download;
 pub mod jm;
 pub mod page_cache;
 pub mod reading;

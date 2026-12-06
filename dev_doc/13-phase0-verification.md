@@ -152,6 +152,8 @@ Android 真机（vivo V2465A / Android 15）实测：
 - 退出阅读器后重新进入，恢复到第 2 页（`2 / 137`）。
 - 底部自绘 `PageScrubber`：拖动跟手、页码气泡、按压光圈、无白色中心；widget test 覆盖。
 - 拖动预取 + `precacheImage` + Rust `CancellationToken` 取消已接入；快速拖动无崩溃。
+- 修复阅读器打开时 `Null check operator used on a null value` 红屏（底部栏在章节未就绪时求值 `_chapter!`）。
+- 新增 CLI 下载基础版：`m18c download 384524 --out /tmp/dl --limit 2`，复用页缓存输出编号 JPEG。
 - 登录接口实测成功（uid=21713260）；仅请求一次，未做高频测试。
 - 深色 Material 3 布局与底部导航正常。
 

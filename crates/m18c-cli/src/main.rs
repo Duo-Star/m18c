@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use clap::{Parser, Subcommand};
 use m18c_app::domain::{self, SearchSort};
 use m18c_infra::{DEFAULT_MIRRORS, JmClient};
@@ -49,6 +51,14 @@ enum Command {
         #[arg(long)]
         password: Option<String>,
     },
+    /// Download a chapter's pages (CLI slice)
+    Download {
+        chapter_id: i64,
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        #[arg(long)]
+        limit: Option<usize>,
+    },
     /// Diagnose platform, proxies and mirrors
     Doctor,
 }
@@ -62,6 +72,14 @@ fn main() -> anyhow::Result<()> {
         .init();
 
     let cli = Cli::parse();
+
+    let data_dir = std::env::var_os("M18C_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("m18c-data"));
+    let cache_dir = std::env::var_os("M18C_CACHE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("m18c-cache"));
+    m18c_infra::storage::init(data_dir, cache_dir)?;
 
     match cli.command {
         None => {
@@ -156,6 +174,33 @@ fn main() -> anyhow::Result<()> {
             } else {
                 println!("logged in as {} (uid={})", profile.username, profile.uid);
                 println!("photo: {}", profile.photo_url);
+            }
+        }
+        Some(Command::Download {
+            chapter_id,
+            out,
+            limit,
+        }) => {
+            let client = JmClient::new()?;
+            let report = m18c_infra::download::download_chapter(&client, chapter_id, &out, limit)?;
+            if cli.json {
+                println!(
+                    "{{\"chapter_id\":{},\"title\":\"{}\",\"downloaded\":{},\"available\":{},\"output_dir\":\"{}\"}}",
+                    report.chapter_id,
+                    report.title.replace('"', "\\\""),
+                    report.downloaded,
+                    report.available,
+                    report.output_dir.display()
+                );
+            } else {
+                println!(
+                    "{} ({}) -> {} [{}/{}]",
+                    report.title,
+                    report.chapter_id,
+                    report.output_dir.display(),
+                    report.downloaded,
+                    report.available
+                );
             }
         }
         Some(Command::Doctor) => {

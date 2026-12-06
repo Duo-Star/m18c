@@ -145,6 +145,7 @@ cargo run -p m18c-xtask -- check-layers
 - 阅读页磁盘缓存 + 阅读进度续读：完成。
 - 自绘页码 Scrubber（跟手拖动 + 页码气泡 + 按压光圈）：完成。
 - 拖动预取、`precacheImage`、解码尺寸限制、Rust 取消令牌：完成。
+- 阅读器红屏修复；CLI 章节下载基础版：完成。
 - 登录接口 + CLI 验证：完成（Flutter 登录页待做）。
 - Android 真机验证：完成（vivo V2465A / Android 15）。
 - 详情/阅读/下载/导出：待实现。

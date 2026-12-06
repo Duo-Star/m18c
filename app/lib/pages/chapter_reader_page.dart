@@ -305,12 +305,13 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
               ),
             ),
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _Chrome(
-              visible: _chromeVisible && _chapter != null,
+          if (_chapter != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _Chrome(
+                visible: _chromeVisible,
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
               child: SafeArea(
