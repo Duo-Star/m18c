@@ -259,3 +259,28 @@ on_page_change:
 - Phase 5：桌面阅读器 MVP
 - Phase 6：分页/双页/缩放/历史/设置
 - Phase 7：Android 手势/沉浸/常亮
+
+
+## 12. 进度条/跳页性能
+
+快速拖动底部 Slider 卡顿的根因通常不是 Slider 本身，而是把 `onChanged` 直接绑定到
+`PageController.animateToPage`：
+
+- 每移动一像素就启动一次动画；
+- `PageView` 会尝试构建/加载经过的页面；
+- 每页触发一次 `getPagePath`（下载/解码/拼块）；
+- `onPageChanged` 又触发 `setState`、预取和进度保存。
+
+成熟做法是“**拖动预览与最终跳转分离**”：
+
+1. Slider 内部维护 `_dragValue`，`onChanged` 只刷新自己的显示，不改变页面。
+2. `onChangeEnd` 才提交跳转。
+3. 相邻页用 `animateToPage`，远距离用 `jumpToPage`，避免动画穿过几十页。
+4. Slider 独立成子组件，拖动时不重建 `PageView`。
+5. 只在页面真正切换后预取下一页，并限制预取窗口。
+6. 页面图片已落盘（`Image.file`），避免重复网络/解码。
+
+目前实现已按 1–5 落地；后续可加：
+- 页面加载的 generation/cancellation token；
+- `precacheImage` 预热相邻页；
+- 拖动时显示页码气泡（Slider 的 `label` 已提供基础版本）。

@@ -74,7 +74,8 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 搜索只做关键词与 JM 号；分页已支持；排序支持 4 种。
 - 封面使用固定图片域名，Flutter `Image.network` 直接加载。
 - 代理尚未接入配置，当前依赖系统/环境（桌面）或设备网络（Android）。
-- 阅读器已使用磁盘页缓存（`Image.file`）和 `reading.json` 进度；快速跳页取消仍未实现。
+- 阅读器已使用磁盘页缓存（`Image.file`）和 `reading.json` 进度；跳页采用“拖动预览 + 松手提交”，远距离直接 jump。
+- 页面加载的取消令牌仍未实现（快速连续远跳可能堆积请求）。
 - 真机验证：退出阅读器再进入会恢复到上次页码。
 - 阅读路径已改成“Rust 写缓存文件 + Flutter `Image.file`”；`getPage` 仍保留用于调试/测试。
 

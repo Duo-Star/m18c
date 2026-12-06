@@ -151,11 +151,19 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   void _goToPage(int index) {
     if (_chapter == null) return;
     final target = index.clamp(0, _chapter!.images.length - 1);
-    _pageController.animateToPage(
-      target,
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-    );
+    if (target == _currentPage) return;
+
+    // Animate only adjacent pages. A far seek should jump directly instead of
+    // scrolling through every page, which would trigger dozens of image loads.
+    if ((target - _currentPage).abs() <= 1) {
+      _pageController.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _pageController.jumpToPage(target);
+    }
   }
 
   @override
@@ -243,13 +251,10 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
                     children: [
                       const Icon(Icons.menu_book, color: Colors.white70, size: 18),
                       Expanded(
-                        child: Slider(
-                          value: _currentPage.toDouble(),
-                          min: 0,
-                          max: (_chapter!.images.length - 1)
-                              .clamp(0, double.maxFinite)
-                              .toDouble(),
-                          onChanged: (value) => _goToPage(value.round()),
+                        child: _PageSlider(
+                          value: _currentPage,
+                          max: _chapter!.images.length - 1,
+                          onSeek: _goToPage,
                         ),
                       ),
                       Text(
@@ -323,6 +328,66 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
           );
         },
       ),
+    );
+  }
+}
+
+class _PageSlider extends StatefulWidget {
+  const _PageSlider({
+    required this.value,
+    required this.max,
+    required this.onSeek,
+  });
+
+  final int value;
+  final int max;
+  final ValueChanged<int> onSeek;
+
+  @override
+  State<_PageSlider> createState() => _PageSliderState();
+}
+
+class _PageSliderState extends State<_PageSlider> {
+  late double _dragValue;
+  bool _dragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _dragValue = widget.value.toDouble();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PageSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dragging) {
+      _dragValue = widget.value.toDouble();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final max = widget.max > 0 ? widget.max.toDouble() : 1.0;
+    return Slider(
+      value: _dragValue.clamp(0, max),
+      min: 0,
+      max: max,
+      divisions: widget.max > 0 ? widget.max : null,
+      label: '${_dragValue.round() + 1}',
+      onChanged: (value) {
+        setState(() {
+          _dragging = true;
+          _dragValue = value;
+        });
+      },
+      onChangeStart: (_) => setState(() => _dragging = true),
+      onChangeEnd: (value) {
+        setState(() {
+          _dragging = false;
+          _dragValue = value;
+        });
+        widget.onSeek(value.round());
+      },
     );
   }
 }
