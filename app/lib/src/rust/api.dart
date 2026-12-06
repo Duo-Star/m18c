@@ -64,6 +64,23 @@ Future<String> getPagePath({
   filename: filename,
 );
 
+/// Cancellable page load used by the reader.
+///
+/// Returns `null` when the request was cancelled.
+Future<String?> getPagePathCancellable({
+  required PlatformInt64 requestId,
+  required PlatformInt64 chapterId,
+  required String filename,
+}) => RustLib.instance.api.crateApiGetPagePathCancellable(
+  requestId: requestId,
+  chapterId: chapterId,
+  filename: filename,
+);
+
+/// Cancel an in-flight page load. Unknown ids are a no-op.
+Future<void> cancelPageLoad({required PlatformInt64 requestId}) =>
+    RustLib.instance.api.crateApiCancelPageLoad(requestId: requestId);
+
 /// Read the saved page for a chapter.
 Future<ReadingProgressDto?> getReadingProgress({
   required PlatformInt64 chapterId,

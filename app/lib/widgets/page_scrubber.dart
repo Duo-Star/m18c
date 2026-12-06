@@ -10,6 +10,7 @@ class PageScrubber extends StatefulWidget {
     required this.onSeek,
     required this.onInteractionStart,
     required this.onInteractionEnd,
+    this.onPreview,
   });
 
   final int value;
@@ -17,6 +18,7 @@ class PageScrubber extends StatefulWidget {
   final ValueChanged<int> onSeek;
   final VoidCallback onInteractionStart;
   final VoidCallback onInteractionEnd;
+  final ValueChanged<int>? onPreview;
 
   @override
   State<PageScrubber> createState() => PageScrubberState();
@@ -37,7 +39,10 @@ class PageScrubberState extends State<PageScrubber> {
   }
 
   void _update(double dx, double width) {
-    setState(() => _dragRatio = _ratioFor(dx, width));
+    final ratio = _ratioFor(dx, width);
+    setState(() => _dragRatio = ratio);
+    final page = (ratio * widget.max).round();
+    widget.onPreview?.call(page);
   }
 
   void _finish() {
@@ -89,6 +94,7 @@ class PageScrubberState extends State<PageScrubber> {
                       active: scheme.primary,
                       inactive: Colors.white24,
                       thumb: scheme.primary,
+                      pressed: _dragRatio != null,
                     ),
                   ),
                 ),
@@ -135,6 +141,7 @@ class ScrubberPainter extends CustomPainter {
     required this.active,
     required this.inactive,
     required this.thumb,
+    required this.pressed,
   });
 
   final double ratio;
@@ -144,6 +151,7 @@ class ScrubberPainter extends CustomPainter {
   final Color active;
   final Color inactive;
   final Color thumb;
+  final bool pressed;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -173,20 +181,25 @@ class ScrubberPainter extends CustomPainter {
     );
 
     final thumbCenter = Offset(thumbX, centerY);
-    canvas.drawCircle(
-      thumbCenter,
-      thumbSize / 2 + 2,
-      Paint()..color = Colors.black.withValues(alpha: 0.18),
-    );
+
+    // Pressed halo: soft, restrained, but clearly visible while dragging.
+    if (pressed) {
+      canvas.drawCircle(
+        thumbCenter,
+        thumbSize / 2 + 9,
+        Paint()..color = thumb.withValues(alpha: 0.18),
+      );
+      canvas.drawCircle(
+        thumbCenter,
+        thumbSize / 2 + 2,
+        Paint()..color = Colors.black.withValues(alpha: 0.22),
+      );
+    }
+
     canvas.drawCircle(
       thumbCenter,
       thumbSize / 2,
       Paint()..color = thumb,
-    );
-    canvas.drawCircle(
-      thumbCenter,
-      thumbSize / 2 - 3,
-      Paint()..color = Colors.white,
     );
   }
 
@@ -195,7 +208,8 @@ class ScrubberPainter extends CustomPainter {
     return oldDelegate.ratio != ratio ||
         oldDelegate.thumbX != thumbX ||
         oldDelegate.active != active ||
-        oldDelegate.inactive != inactive;
+        oldDelegate.inactive != inactive ||
+        oldDelegate.pressed != pressed;
   }
 }
 

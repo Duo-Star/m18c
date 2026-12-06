@@ -6,6 +6,7 @@ void main() {
   testWidgets('scrubber previews while dragging and seeks on release',
       (tester) async {
     int? seeked;
+    int? previewed;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -13,6 +14,7 @@ void main() {
             value: 10,
             max: 136,
             onSeek: (value) => seeked = value,
+            onPreview: (value) => previewed = value,
             onInteractionStart: () {},
             onInteractionEnd: () {},
           ),
@@ -35,6 +37,8 @@ void main() {
 
     // Preview label follows the finger.
     expect(find.textContaining('/ 137'), findsOneWidget);
+    expect(previewed, isNotNull);
+    expect(previewed, greaterThan(100));
 
     await gesture.up();
     await tester.pump();

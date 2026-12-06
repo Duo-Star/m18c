@@ -52,6 +52,8 @@ pub enum JmError {
     Image(String),
     #[error("storage error: {0}")]
     Storage(String),
+    #[error("page load cancelled")]
+    Cancelled,
     #[error("all mirrors failed; last error: {0}")]
     AllMirrorsFailed(Box<JmError>),
 }
@@ -373,6 +375,29 @@ impl JmClient {
         let scramble_id = self.scramble_id(chapter_id)?;
         self.runtime
             .block_on(self.fetch_page(chapter_id, filename, scramble_id))
+    }
+
+    /// Fetch one page, aborting when the token is cancelled.
+    pub fn get_page_cancellable(
+        &self,
+        chapter_id: i64,
+        filename: &str,
+        token: tokio_util::sync::CancellationToken,
+    ) -> Result<PageImage, JmError> {
+        if token.is_cancelled() {
+            return Err(JmError::Cancelled);
+        }
+        let scramble_id = self.scramble_id(chapter_id)?;
+        if token.is_cancelled() {
+            return Err(JmError::Cancelled);
+        }
+
+        self.runtime.block_on(async {
+            tokio::select! {
+                result = self.fetch_page(chapter_id, filename, scramble_id) => result,
+                () = token.cancelled() => Err(JmError::Cancelled),
+            }
+        })
     }
 
     fn scramble_id(&self, chapter_id: i64) -> Result<i64, JmError> {

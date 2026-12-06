@@ -27,9 +27,13 @@ class ChapterReaderPage extends StatefulWidget {
 class _ChapterReaderPageState extends State<ChapterReaderPage> {
   final _pageController = PageController();
   final _pageCache = <int, Future<String>>{};
+  final _requestIds = <int, int>{};
+  int _nextRequestId = 1;
 
   Timer? _hideTimer;
   Timer? _saveTimer;
+  Timer? _previewTimer;
+  int? _pendingPreview;
 
   ReaderChapterDto? _chapter;
   String? _error;
@@ -48,6 +52,8 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   void dispose() {
     _hideTimer?.cancel();
     _saveTimer?.cancel();
+    _previewTimer?.cancel();
+    _cancelAllPageLoads();
     _saveProgress();
     _pageController.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -70,6 +76,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
           ? progress.page
           : 0;
 
+      _cancelAllPageLoads();
       setState(() {
         _chapter = chapter;
         _currentPage = start;
@@ -95,22 +102,79 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   }
 
   Future<String> _pagePath(int index) {
-    return _pageCache.putIfAbsent(
-      index,
-      () => getPagePath(
-        chapterId: widget.chapterId,
-        filename: _chapter!.images[index],
-      ),
-    );
+    return _pageCache.putIfAbsent(index, () async {
+      final requestId = _nextRequestId++;
+      _requestIds[index] = requestId;
+      try {
+        final path = await getPagePathCancellable(
+          requestId: requestId,
+          chapterId: widget.chapterId,
+          filename: _chapter!.images[index],
+        );
+        if (path == null) throw const _PageCancelled();
+        return path;
+      } finally {
+        _requestIds.remove(index);
+      }
+    });
+  }
+
+  void _cancelOutsideWindow(int center, {Set<int> keepAlso = const {}}) {
+    final keep = {center - 1, center, center + 1, ...keepAlso};
+    for (final entry in _requestIds.entries.toList()) {
+      if (keep.contains(entry.key)) continue;
+      cancelPageLoad(requestId: entry.value);
+      _requestIds.remove(entry.key);
+      _pageCache.remove(entry.key);
+    }
+  }
+
+  void _cancelAllPageLoads() {
+    for (final requestId in _requestIds.values.toList()) {
+      cancelPageLoad(requestId: requestId);
+    }
+    _requestIds.clear();
+  }
+
+  int _decodeWidth(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return (size.width * dpr * 1.5).round();
   }
 
   void _prefetch(int index) {
     final chapter = _chapter;
     if (chapter == null || index < 0 || index >= chapter.images.length) return;
-    _pagePath(index).ignore();
+
+    final decodeWidth = _decodeWidth(context);
+    _pagePath(index).then((path) {
+      if (!mounted) return;
+      final provider = ResizeImage(FileImage(File(path)), width: decodeWidth);
+      precacheImage(provider, context).ignore();
+    }).ignore();
+  }
+
+  void _onScrubPreview(int page) {
+    if (_chapter == null) return;
+    _pendingPreview = page;
+    if (page == _currentPage) return;
+
+    // Throttle preview prefetch to ~120ms instead of resetting a debounce on
+    // every pixel. This warms intermediate targets during a long drag while
+    // cancellation drops the ones the finger has already passed.
+    if (_previewTimer != null) return;
+    _previewTimer = Timer(const Duration(milliseconds: 120), () {
+      _previewTimer = null;
+      final target = _pendingPreview;
+      if (target == null) return;
+      _cancelOutsideWindow(target, keepAlso: {_currentPage});
+      _prefetch(target);
+    });
   }
 
   void _retryPage(int index) {
+    final requestId = _requestIds.remove(index);
+    if (requestId != null) cancelPageLoad(requestId: requestId);
     setState(() => _pageCache.remove(index));
   }
 
@@ -153,6 +217,11 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     if (_chapter == null) return;
     final target = index.clamp(0, _chapter!.images.length - 1);
     if (target == _currentPage) return;
+
+    _previewTimer?.cancel();
+    _previewTimer = null;
+    _cancelOutsideWindow(target, keepAlso: {_currentPage});
+    _prefetch(target);
 
     // Animate only adjacent pages. A far seek should jump directly instead of
     // scrolling through every page, which would trigger dozens of image loads.
@@ -256,6 +325,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
                           value: _currentPage,
                           max: _chapter!.images.length - 1,
                           onSeek: _goToPage,
+                          onPreview: _onScrubPreview,
                           onInteractionStart: () => _hideTimer?.cancel(),
                           onInteractionEnd: _scheduleHideChrome,
                         ),
@@ -320,6 +390,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         itemCount: _chapter!.images.length,
         onPageChanged: (index) {
           setState(() => _currentPage = index);
+          _cancelOutsideWindow(index);
           _prefetch(index + 1);
           _scheduleSave();
           _scheduleHideChrome();
@@ -327,6 +398,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         itemBuilder: (context, index) {
           return _ReaderPage(
             future: _pagePath(index),
+            decodeWidth: _decodeWidth(context),
             onRetry: () => _retryPage(index),
           );
         },
@@ -336,9 +408,14 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
 }
 
 class _ReaderPage extends StatelessWidget {
-  const _ReaderPage({required this.future, required this.onRetry});
+  const _ReaderPage({
+    required this.future,
+    required this.decodeWidth,
+    required this.onRetry,
+  });
 
   final Future<String> future;
+  final int decodeWidth;
   final VoidCallback onRetry;
 
   @override
@@ -357,6 +434,15 @@ class _ReaderPage extends StatelessWidget {
         }
 
         final path = snapshot.data;
+        if (snapshot.error is _PageCancelled) {
+          return const Center(
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        }
         if (snapshot.hasError || path == null) {
           return Center(
             child: Column(
@@ -383,8 +469,11 @@ class _ReaderPage extends StatelessWidget {
           minScale: 1,
           maxScale: 3,
           child: Center(
-            child: Image.file(
-              File(path),
+            child: Image(
+              image: ResizeImage(
+                FileImage(File(path)),
+                width: decodeWidth,
+              ),
               fit: BoxFit.contain,
               gaplessPlayback: true,
               errorBuilder: (context, error, stack) => const Center(
@@ -432,4 +521,8 @@ class _Chrome extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PageCancelled implements Exception {
+  const _PageCancelled();
 }

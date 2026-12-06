@@ -189,6 +189,28 @@ pub fn get_page_path(chapter_id: i64, filename: String) -> anyhow::Result<String
     Ok(path.to_string_lossy().to_string())
 }
 
+/// Cancellable page load used by the reader.
+///
+/// Returns `null` when the request was cancelled.
+pub fn get_page_path_cancellable(
+    request_id: i64,
+    chapter_id: i64,
+    filename: String,
+) -> anyhow::Result<Option<String>> {
+    let path = m18c_infra::page_cache::get_page_path_cancellable(
+        client()?,
+        request_id,
+        chapter_id,
+        &filename,
+    )?;
+    Ok(path.map(|path| path.to_string_lossy().to_string()))
+}
+
+/// Cancel an in-flight page load. Unknown ids are a no-op.
+pub fn cancel_page_load(request_id: i64) {
+    m18c_infra::page_cache::cancel_page_load(request_id);
+}
+
 /// Read the saved page for a chapter.
 pub fn get_reading_progress(chapter_id: i64) -> anyhow::Result<Option<ReadingProgressDto>> {
     let progress = m18c_infra::reading::load(chapter_id)?;

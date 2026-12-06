@@ -292,3 +292,31 @@ on_page_change:
 - 页面加载的 generation/cancellation token；
 - `precacheImage` 预热相邻页；
 - 更细的拖动惯性/吸附动画（可选）。
+
+
+## 13. 预取、取消与解码尺寸
+
+### 13.1 拖动预取
+- `PageScrubber` 增加 `onPreview(page)`；
+- 拖动时按 ~120ms 节流，而不是每像素或纯防抖；
+- 目标页调用 `getPagePathCancellable` 写入磁盘缓存；
+- 解析路径后用 `precacheImage(ResizeImage(FileImage(...)))` 预热 Flutter 图片缓存；
+- 松手跳页时目标页大概率命中，减少黑屏等待。
+
+### 13.2 取消令牌
+```text
+Dart: getPagePathCancellable(requestId, chapterId, filename)
+      cancelPageLoad(requestId)
+Rust: page_cache::CancellationToken registry
+      tokio::select! { fetch_page, token.cancelled() }
+```
+- 每个页面请求分配单调递增 `requestId`；
+- 页码变化/远跳/拖动预览时，取消窗口外请求；
+- Rust 用 `CancellationToken` 真正中止 `reqwest` 请求；
+- 用 `PRE_CANCELLED` 集合处理“取消先于注册”的竞态；
+- 取消返回 `Ok(None)`，Flutter 侧不展示错误。
+
+### 13.3 解码尺寸
+- 显示与 `precacheImage` 共用 `ResizeImage(width: screenPhysicalWidth * 1.5)`；
+- 降低大图解码后的内存占用；
+- 与取消/预取共享同一个 provider key，避免重复解码。
