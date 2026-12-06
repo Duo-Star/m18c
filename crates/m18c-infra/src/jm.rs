@@ -50,6 +50,8 @@ pub enum JmError {
     Redirect { aid: i64 },
     #[error("image error: {0}")]
     Image(String),
+    #[error("storage error: {0}")]
+    Storage(String),
     #[error("all mirrors failed; last error: {0}")]
     AllMirrorsFailed(Box<JmError>),
 }

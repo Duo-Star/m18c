@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,11 +9,13 @@ class ChapterReaderPage extends StatefulWidget {
   const ChapterReaderPage({
     super.key,
     required this.chapterId,
+    this.comicId = 0,
     this.chapterTitle,
     this.comicName,
   });
 
   final int chapterId;
+  final int comicId;
   final String? chapterTitle;
   final String? comicName;
 
@@ -22,8 +25,10 @@ class ChapterReaderPage extends StatefulWidget {
 
 class _ChapterReaderPageState extends State<ChapterReaderPage> {
   final _pageController = PageController();
-  final _pageCache = <int, Future<PageImageDto>>{};
+  final _pageCache = <int, Future<String>>{};
+
   Timer? _hideTimer;
+  Timer? _saveTimer;
 
   ReaderChapterDto? _chapter;
   String? _error;
@@ -41,6 +46,8 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _saveTimer?.cancel();
+    _saveProgress();
     _pageController.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -53,14 +60,30 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     });
     try {
       final chapter = await getChapter(id: widget.chapterId);
+      final progress = await getReadingProgress(chapterId: widget.chapterId);
       if (!mounted) return;
+
+      final start = progress != null &&
+              progress.page > 0 &&
+              progress.page < chapter.images.length
+          ? progress.page
+          : 0;
+
       setState(() {
         _chapter = chapter;
-        _currentPage = 0;
+        _currentPage = start;
         _pageCache.clear();
       });
-      _prefetch(0);
-      _prefetch(1);
+
+      _prefetch(start);
+      _prefetch(start + 1);
+      if (start > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_pageController.hasClients) {
+            _pageController.jumpToPage(start);
+          }
+        });
+      }
       _scheduleHideChrome();
     } catch (error) {
       if (!mounted) return;
@@ -70,10 +93,10 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     }
   }
 
-  Future<PageImageDto> _pageFuture(int index) {
+  Future<String> _pagePath(int index) {
     return _pageCache.putIfAbsent(
       index,
-      () => getPage(
+      () => getPagePath(
         chapterId: widget.chapterId,
         filename: _chapter!.images[index],
       ),
@@ -83,7 +106,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   void _prefetch(int index) {
     final chapter = _chapter;
     if (chapter == null || index < 0 || index >= chapter.images.length) return;
-    _pageFuture(index).ignore();
+    _pagePath(index).ignore();
   }
 
   void _retryPage(int index) {
@@ -102,6 +125,27 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         setState(() => _chromeVisible = false);
       }
     });
+  }
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 700), _saveProgress);
+  }
+
+  void _saveProgress() {
+    final chapter = _chapter;
+    if (chapter == null) return;
+    unawaited(
+      saveReadingProgress(
+        chapterId: widget.chapterId,
+        comicId: widget.comicId,
+        page: _currentPage,
+        total: chapter.images.length,
+      ).catchError((Object error) {
+        // Persistence failure must never break reading.
+        return;
+      }),
+    );
   }
 
   void _goToPage(int index) {
@@ -235,7 +279,8 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
+              const Icon(Icons.broken_image_outlined,
+                  color: Colors.white54, size: 48),
               const SizedBox(height: 12),
               const Text(
                 'Failed to load chapter',
@@ -268,11 +313,12 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         onPageChanged: (index) {
           setState(() => _currentPage = index);
           _prefetch(index + 1);
+          _scheduleSave();
           _scheduleHideChrome();
         },
         itemBuilder: (context, index) {
           return _ReaderPage(
-            future: _pageFuture(index),
+            future: _pagePath(index),
             onRetry: () => _retryPage(index),
           );
         },
@@ -284,12 +330,12 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
 class _ReaderPage extends StatelessWidget {
   const _ReaderPage({required this.future, required this.onRetry});
 
-  final Future<PageImageDto> future;
+  final Future<String> future;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<PageImageDto>(
+    return FutureBuilder<String>(
       future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
@@ -302,8 +348,8 @@ class _ReaderPage extends StatelessWidget {
           );
         }
 
-        final page = snapshot.data;
-        if (snapshot.hasError || page == null) {
+        final path = snapshot.data;
+        if (snapshot.hasError || path == null) {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -329,8 +375,8 @@ class _ReaderPage extends StatelessWidget {
           minScale: 1,
           maxScale: 3,
           child: Center(
-            child: Image.memory(
-              page.bytes,
+            child: Image.file(
+              File(path),
               fit: BoxFit.contain,
               gaplessPlayback: true,
               errorBuilder: (context, error, stack) => const Center(

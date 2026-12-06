@@ -11,6 +11,9 @@ use m18c_core::ports::Clock;
 
 pub mod crypto;
 pub mod jm;
+pub mod page_cache;
+pub mod reading;
+pub mod storage;
 
 pub use jm::{DEFAULT_MIRRORS, JmClient, JmError};
 

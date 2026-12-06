@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -9,6 +11,11 @@ void main() {
 
   setUpAll(() async {
     await RustLib.init();
+    final root = Directory.systemTemp.createTempSync('m18c-test-');
+    await initStorage(
+      dataDir: '${root.path}/data',
+      cacheDir: '${root.path}/cache',
+    );
   });
 
   test('search by JM id returns a comic', () async {
@@ -25,15 +32,30 @@ void main() {
     expect(comic.chapters, isNotEmpty);
   });
 
-  test('chapter and page load', () async {
+  test('chapter and cached page load', () async {
     final chapter = await getChapter(id: 384524);
     expect(chapter.images, isNotEmpty);
-    final page = await getPage(
+
+    final path = await getPagePath(
       chapterId: 384524,
       filename: chapter.images.first,
     );
-    expect(page.bytes, isNotEmpty);
-    expect(page.mime, startsWith('image/'));
+    final file = File(path);
+    expect(file.existsSync(), isTrue);
+    expect(file.lengthSync(), greaterThan(0));
+  });
+
+  test('reading progress round trip', () async {
+    await saveReadingProgress(
+      chapterId: 384524,
+      comicId: 384524,
+      page: 12,
+      total: 137,
+    );
+    final progress = await getReadingProgress(chapterId: 384524);
+    expect(progress, isNotNull);
+    expect(progress!.page, 12);
+    expect(progress.total, 137);
   });
 
   test('keyword search returns results', () async {

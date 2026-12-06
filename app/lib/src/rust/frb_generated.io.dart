@@ -33,6 +33,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  ReadingProgressDto dco_decode_box_autoadd_reading_progress_dto(dynamic raw);
+
+  @protected
   ChapterDto dco_decode_chapter_dto(dynamic raw);
 
   @protected
@@ -57,10 +60,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchComicDto> dco_decode_list_search_comic_dto(dynamic raw);
 
   @protected
+  ReadingProgressDto? dco_decode_opt_box_autoadd_reading_progress_dto(
+    dynamic raw,
+  );
+
+  @protected
   PageImageDto dco_decode_page_image_dto(dynamic raw);
 
   @protected
   ReaderChapterDto dco_decode_reader_chapter_dto(dynamic raw);
+
+  @protected
+  ReadingProgressDto dco_decode_reading_progress_dto(dynamic raw);
 
   @protected
   SearchComicDto dco_decode_search_comic_dto(dynamic raw);
@@ -70,6 +81,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -90,6 +104,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  ReadingProgressDto sse_decode_box_autoadd_reading_progress_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ChapterDto sse_decode_chapter_dto(SseDeserializer deserializer);
@@ -118,10 +137,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadingProgressDto? sse_decode_opt_box_autoadd_reading_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PageImageDto sse_decode_page_image_dto(SseDeserializer deserializer);
 
   @protected
   ReaderChapterDto sse_decode_reader_chapter_dto(SseDeserializer deserializer);
+
+  @protected
+  ReadingProgressDto sse_decode_reading_progress_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SearchComicDto sse_decode_search_comic_dto(SseDeserializer deserializer);
@@ -131,6 +160,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -161,6 +193,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_reading_progress_dto(
+    ReadingProgressDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_chapter_dto(ChapterDto self, SseSerializer serializer);
@@ -199,11 +237,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_reading_progress_dto(
+    ReadingProgressDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_page_image_dto(PageImageDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_reader_chapter_dto(
     ReaderChapterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reading_progress_dto(
+    ReadingProgressDto self,
     SseSerializer serializer,
   );
 
@@ -218,6 +268,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);

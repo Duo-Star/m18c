@@ -161,6 +161,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                       MaterialPageRoute<void>(
                         builder: (_) => ChapterReaderPage(
                           chapterId: chapter.id.toInt(),
+                          comicId: comic.id.toInt(),
                           chapterTitle: chapter.title,
                           comicName: comic.name,
                         ),

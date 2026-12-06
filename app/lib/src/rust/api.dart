@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -47,6 +47,40 @@ Future<UserProfileDto> login({
 /// Fetch comic detail including the chapter list.
 Future<ComicDetailDto> getComic({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiGetComic(id: id);
+
+/// Initialize Rust storage roots. Call once after `RustLib.init()`.
+Future<void> initStorage({required String dataDir, required String cacheDir}) =>
+    RustLib.instance.api.crateApiInitStorage(
+      dataDir: dataDir,
+      cacheDir: cacheDir,
+    );
+
+/// Return a cached display page path, fetching/unscrambling if needed.
+Future<String> getPagePath({
+  required PlatformInt64 chapterId,
+  required String filename,
+}) => RustLib.instance.api.crateApiGetPagePath(
+  chapterId: chapterId,
+  filename: filename,
+);
+
+/// Read the saved page for a chapter.
+Future<ReadingProgressDto?> getReadingProgress({
+  required PlatformInt64 chapterId,
+}) => RustLib.instance.api.crateApiGetReadingProgress(chapterId: chapterId);
+
+/// Save the current page for a chapter.
+Future<void> saveReadingProgress({
+  required PlatformInt64 chapterId,
+  required PlatformInt64 comicId,
+  required int page,
+  required int total,
+}) => RustLib.instance.api.crateApiSaveReadingProgress(
+  chapterId: chapterId,
+  comicId: comicId,
+  page: page,
+  total: total,
+);
 
 /// Fetch chapter metadata and ordered image names.
 Future<ReaderChapterDto> getChapter({required PlatformInt64 id}) =>
@@ -204,6 +238,42 @@ class ReaderChapterDto {
           id == other.id &&
           title == other.title &&
           images == other.images;
+}
+
+/// Reading progress for one chapter.
+class ReadingProgressDto {
+  final PlatformInt64 chapterId;
+  final PlatformInt64 comicId;
+  final int page;
+  final int total;
+  final BigInt updatedAt;
+
+  const ReadingProgressDto({
+    required this.chapterId,
+    required this.comicId,
+    required this.page,
+    required this.total,
+    required this.updatedAt,
+  });
+
+  @override
+  int get hashCode =>
+      chapterId.hashCode ^
+      comicId.hashCode ^
+      page.hashCode ^
+      total.hashCode ^
+      updatedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingProgressDto &&
+          runtimeType == other.runtimeType &&
+          chapterId == other.chapterId &&
+          comicId == other.comicId &&
+          page == other.page &&
+          total == other.total &&
+          updatedAt == other.updatedAt;
 }
 
 /// One comic in the Flutter search list.

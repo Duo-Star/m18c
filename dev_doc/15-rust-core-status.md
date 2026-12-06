@@ -61,7 +61,7 @@ Android 真机（vivo V2465A / Android 15）已实测：
 | 漫画详情桥接 + Flutter 详情页 | ✅（封面/作者/标签/简介/章节列表） |
 | 章节详情 / scramble_id / 图片 URL | ✅（`/chapter` + `/chapter_view_template`） |
 | 下载引擎 / 队列 / 断点续传 | ☐ |
-| 图片管线 / 阅读器 | ◐ 基础版：单页下载/拼块/JPEG + Flutter 分页阅读 |
+| 图片管线 / 阅读器 | ◐ 单页下载/拼块/JPEG + 磁盘页缓存 + Flutter 分页阅读 + 进度持久化 |
 | 本地库 / 元数据 | ☐ |
 | CBZ/PDF 导出 | ☐ |
 | 配置 / 线路探测 / 代理设置 | ☐（当前为默认线路回退） |
@@ -74,8 +74,9 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 搜索只做关键词与 JM 号；分页已支持；排序支持 4 种。
 - 封面使用固定图片域名，Flutter `Image.network` 直接加载。
 - 代理尚未接入配置，当前依赖系统/环境（桌面）或设备网络（Android）。
-- 阅读器目前一次加载一页，前后页预取只做了 `PageView` 相邻页；没有磁盘缓存和跳页取消。
-- 图片通过 FRB 以 JPEG `Vec<u8>` 传给 Flutter，尚未改成“Rust 写缓存文件 + Flutter Image.file”。
+- 阅读器已使用磁盘页缓存（`Image.file`）和 `reading.json` 进度；快速跳页取消仍未实现。
+- 真机验证：退出阅读器再进入会恢复到上次页码。
+- 阅读路径已改成“Rust 写缓存文件 + Flutter `Image.file`”；`getPage` 仍保留用于调试/测试。
 
 ## 5. 下一步建议
 

@@ -78,6 +78,16 @@ pub struct UserProfileDto {
     pub photo_url: String,
 }
 
+/// Reading progress for one chapter.
+#[derive(Debug, Clone)]
+pub struct ReadingProgressDto {
+    pub chapter_id: i64,
+    pub comic_id: i64,
+    pub page: u32,
+    pub total: u32,
+    pub updated_at: u64,
+}
+
 static CLIENT: OnceLock<Result<JmClient, String>> = OnceLock::new();
 
 fn client() -> anyhow::Result<&'static JmClient> {
@@ -165,6 +175,47 @@ pub fn get_comic(id: i64) -> anyhow::Result<ComicDetailDto> {
             })
             .collect(),
     })
+}
+
+/// Initialize Rust storage roots. Call once after `RustLib.init()`.
+pub fn init_storage(data_dir: String, cache_dir: String) -> anyhow::Result<()> {
+    m18c_infra::storage::init(data_dir.into(), cache_dir.into())?;
+    Ok(())
+}
+
+/// Return a cached display page path, fetching/unscrambling if needed.
+pub fn get_page_path(chapter_id: i64, filename: String) -> anyhow::Result<String> {
+    let path = m18c_infra::page_cache::get_page_path(client()?, chapter_id, &filename)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// Read the saved page for a chapter.
+pub fn get_reading_progress(chapter_id: i64) -> anyhow::Result<Option<ReadingProgressDto>> {
+    let progress = m18c_infra::reading::load(chapter_id)?;
+    Ok(progress.map(|progress| ReadingProgressDto {
+        chapter_id: progress.chapter_id,
+        comic_id: progress.comic_id,
+        page: progress.page,
+        total: progress.total,
+        updated_at: progress.updated_at,
+    }))
+}
+
+/// Save the current page for a chapter.
+pub fn save_reading_progress(
+    chapter_id: i64,
+    comic_id: i64,
+    page: u32,
+    total: u32,
+) -> anyhow::Result<()> {
+    m18c_infra::reading::save(m18c_infra::reading::ReadingProgress {
+        chapter_id,
+        comic_id,
+        page,
+        total,
+        updated_at: 0,
+    })?;
+    Ok(())
 }
 
 /// Fetch chapter metadata and ordered image names.
