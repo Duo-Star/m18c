@@ -171,6 +171,7 @@ m18c-infra/src/download.rs
 ## 9. 最近提交
 
 ```text
+82c3488 feat: add download queue engine and Flutter downloads page
 536508e fix: guard reader chrome before chapter loads; add CLI download slice
 095509d feat: prefetch and cancel reader page loads, polish scrubber
 37e5898 perf: replace reader slider with custom finger-tracking scrubber
