@@ -14,8 +14,9 @@ m18c-core.workspace = true
 
 aes = "0.8"
 base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 md-5 = "0.10"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip", "brotli", "deflate"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip", "brotli", "deflate", "cookies"] }
 serde.workspace = true
 tracing.workspace = true
 serde_json.workspace = true

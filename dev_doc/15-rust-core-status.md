@@ -11,8 +11,8 @@
 | `m18c-core` | ◐ 骨架 | `Clock` / `EventSink` 端口；下载/阅读/库/导出的状态机尚未实现 |
 | `m18c-infra` | ✅ 网络纵切 | 签名、AES-256-ECB 解密、reqwest + rustls、多线路回退、`/search`、`/album`、JM 号 redirect |
 | `m18c-app` | ◐ 骨架 | 版本 banner；应用服务/AppState 尚未实现 |
-| `m18c-bridge` | ✅ 搜索 + 详情 | `searchComics` / `getComic` + 原有 demo 接口 |
-| `m18c-cli` | ◐ 搜索/详情 | `search`、`comic`（均支持 `--json`）、`doctor`；`pages` 仍是占位 |
+| `m18c-bridge` | ✅ 搜索/详情/阅读 | `searchComics` / `getComic` / `getChapter` / `getPage` / `login` + demo 接口 |
+| `m18c-cli` | ✅ 搜索/详情/章节/登录 | `search` / `comic` / `pages` / `page` / `login` / `doctor` |
 | `m18c-xtask` | ✅ | 分层依赖检查 |
 
 ## 2. 已验证
@@ -55,13 +55,13 @@ Android 真机（vivo V2465A / Android 15）已实测：
 
 | 模块 | 状态 |
 |---|---|
-| 登录 / Cookie / 用户信息 | ☐ |
+| 登录 / Cookie / 用户信息 | ✅ 后端与 CLI 已验证；Flutter 登录页待做 |
 | 每周必看 | ☐ |
 | 收藏夹 | ☐ |
 | 漫画详情桥接 + Flutter 详情页 | ✅（封面/作者/标签/简介/章节列表） |
-| 章节详情 / scramble_id / 图片 URL | ☐ |
+| 章节详情 / scramble_id / 图片 URL | ✅（`/chapter` + `/chapter_view_template`） |
 | 下载引擎 / 队列 / 断点续传 | ☐ |
-| 图片管线 / 阅读器 | ☐ |
+| 图片管线 / 阅读器 | ◐ 基础版：单页下载/拼块/JPEG + Flutter 分页阅读 |
 | 本地库 / 元数据 | ☐ |
 | CBZ/PDF 导出 | ☐ |
 | 配置 / 线路探测 / 代理设置 | ☐（当前为默认线路回退） |
@@ -74,9 +74,11 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 搜索只做关键词与 JM 号；分页已支持；排序支持 4 种。
 - 封面使用固定图片域名，Flutter `Image.network` 直接加载。
 - 代理尚未接入配置，当前依赖系统/环境（桌面）或设备网络（Android）。
+- 阅读器目前一次加载一页，前后页预取只做了 `PageView` 相邻页；没有磁盘缓存和跳页取消。
+- 图片通过 FRB 以 JPEG `Vec<u8>` 传给 Flutter，尚未改成“Rust 写缓存文件 + Flutter Image.file”。
 
 ## 5. 下一步建议
 
-1. 桥接 `get_comic`，做 Flutter 详情页（封面、作者、标签、章节列表）。
-2. 章节详情 + `scramble_id` + 图片 URL，进入阅读器。
-3. 再实现下载引擎（复用图片管线）。
+1. 阅读器完善：预取窗口、快速跳页取消、本地缓存、阅读进度。
+2. Flutter 登录页 + 会话状态。
+3. 下载引擎（复用图片管线）。

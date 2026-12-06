@@ -30,11 +30,24 @@ enum Command {
     },
     /// Show comic details (next slice)
     Comic { id: i64 },
-    /// Show chapter pages (next slice)
+    /// Show chapter pages
     Pages {
         chapter_id: i64,
         #[arg(long)]
         json: bool,
+    },
+    /// Fetch one page and save the un-scrambled image
+    Page {
+        chapter_id: i64,
+        filename: String,
+        #[arg(long)]
+        out: std::path::PathBuf,
+    },
+    /// Log in (password from --password or M18C_PASSWORD)
+    Login {
+        username: String,
+        #[arg(long)]
+        password: Option<String>,
     },
     /// Diagnose platform, proxies and mirrors
     Doctor,
@@ -105,12 +118,44 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Some(Command::Pages { chapter_id, json }) => {
+            let client = JmClient::new()?;
+            let chapter = client.get_chapter(chapter_id)?;
             if json || cli.json {
-                println!(
-                    "{{\"chapter_id\":{chapter_id},\"pages\":[],\"status\":\"not_implemented\"}}"
-                );
+                println!("{}", serde_json::to_string_pretty(&chapter)?);
             } else {
-                println!("pages is not implemented yet (chapter_id={chapter_id})");
+                println!("{} ({})", chapter.title, chapter.id);
+                println!("images: {}", chapter.images.len());
+                for (index, image) in chapter.images.iter().enumerate() {
+                    println!("  {:>4}  {image}", index + 1);
+                }
+            }
+        }
+        Some(Command::Page {
+            chapter_id,
+            filename,
+            out,
+        }) => {
+            let client = JmClient::new()?;
+            let page = client.get_page(chapter_id, &filename)?;
+            std::fs::write(&out, &page.bytes)?;
+            println!(
+                "saved {} bytes ({}) to {}",
+                page.bytes.len(),
+                page.mime,
+                out.display()
+            );
+        }
+        Some(Command::Login { username, password }) => {
+            let password = password
+                .or_else(|| std::env::var("M18C_PASSWORD").ok())
+                .ok_or_else(|| anyhow::anyhow!("pass --password or set M18C_PASSWORD"))?;
+            let client = JmClient::new()?;
+            let profile = client.login(&username, &password)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&profile)?);
+            } else {
+                println!("logged in as {} (uid={})", profile.username, profile.uid);
+                println!("photo: {}", profile.photo_url);
             }
         }
         Some(Command::Doctor) => {

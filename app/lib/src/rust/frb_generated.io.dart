@@ -57,6 +57,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchComicDto> dco_decode_list_search_comic_dto(dynamic raw);
 
   @protected
+  PageImageDto dco_decode_page_image_dto(dynamic raw);
+
+  @protected
+  ReaderChapterDto dco_decode_reader_chapter_dto(dynamic raw);
+
+  @protected
   SearchComicDto dco_decode_search_comic_dto(dynamic raw);
 
   @protected
@@ -70,6 +76,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UserProfileDto dco_decode_user_profile_dto(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -109,6 +118,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PageImageDto sse_decode_page_image_dto(SseDeserializer deserializer);
+
+  @protected
+  ReaderChapterDto sse_decode_reader_chapter_dto(SseDeserializer deserializer);
+
+  @protected
   SearchComicDto sse_decode_search_comic_dto(SseDeserializer deserializer);
 
   @protected
@@ -122,6 +137,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UserProfileDto sse_decode_user_profile_dto(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -181,6 +199,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_page_image_dto(PageImageDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reader_chapter_dto(
+    ReaderChapterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_search_comic_dto(
     SearchComicDto self,
     SseSerializer serializer,
@@ -197,6 +224,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_user_profile_dto(
+    UserProfileDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

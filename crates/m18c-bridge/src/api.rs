@@ -55,6 +55,29 @@ pub struct ComicDetailDto {
     pub chapters: Vec<ChapterDto>,
 }
 
+/// Chapter metadata for the reader.
+#[derive(Debug, Clone)]
+pub struct ReaderChapterDto {
+    pub id: i64,
+    pub title: String,
+    pub images: Vec<String>,
+}
+
+/// One decoded, un-scrambled page.
+#[derive(Debug, Clone)]
+pub struct PageImageDto {
+    pub bytes: Vec<u8>,
+    pub mime: String,
+}
+
+/// Logged-in user profile.
+#[derive(Debug, Clone)]
+pub struct UserProfileDto {
+    pub uid: String,
+    pub username: String,
+    pub photo_url: String,
+}
+
 static CLIENT: OnceLock<Result<JmClient, String>> = OnceLock::new();
 
 fn client() -> anyhow::Result<&'static JmClient> {
@@ -112,6 +135,16 @@ pub fn search_comics(keyword: String, page: u32, sort: String) -> anyhow::Result
     })
 }
 
+/// Log in and keep the session cookie in the shared client.
+pub fn login(username: String, password: String) -> anyhow::Result<UserProfileDto> {
+    let profile = client()?.login(&username, &password)?;
+    Ok(UserProfileDto {
+        uid: profile.uid,
+        username: profile.username,
+        photo_url: profile.photo_url,
+    })
+}
+
 /// Fetch comic detail including the chapter list.
 pub fn get_comic(id: i64) -> anyhow::Result<ComicDetailDto> {
     let comic = client()?.get_comic(id)?;
@@ -131,6 +164,25 @@ pub fn get_comic(id: i64) -> anyhow::Result<ComicDetailDto> {
                 order: chapter.order,
             })
             .collect(),
+    })
+}
+
+/// Fetch chapter metadata and ordered image names.
+pub fn get_chapter(id: i64) -> anyhow::Result<ReaderChapterDto> {
+    let chapter = client()?.get_chapter(id)?;
+    Ok(ReaderChapterDto {
+        id: chapter.id.get(),
+        title: chapter.title,
+        images: chapter.images,
+    })
+}
+
+/// Fetch and un-scramble one page, ready for `Image.memory`.
+pub fn get_page(chapter_id: i64, filename: String) -> anyhow::Result<PageImageDto> {
+    let page = client()?.get_page(chapter_id, &filename)?;
+    Ok(PageImageDto {
+        bytes: page.bytes,
+        mime: page.mime,
     })
 }
 

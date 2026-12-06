@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -37,9 +37,29 @@ Future<SearchPageDto> searchComics({
   sort: sort,
 );
 
+/// Log in and keep the session cookie in the shared client.
+Future<UserProfileDto> login({
+  required String username,
+  required String password,
+}) =>
+    RustLib.instance.api.crateApiLogin(username: username, password: password);
+
 /// Fetch comic detail including the chapter list.
 Future<ComicDetailDto> getComic({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiGetComic(id: id);
+
+/// Fetch chapter metadata and ordered image names.
+Future<ReaderChapterDto> getChapter({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiGetChapter(id: id);
+
+/// Fetch and un-scramble one page, ready for `Image.memory`.
+Future<PageImageDto> getPage({
+  required PlatformInt64 chapterId,
+  required String filename,
+}) => RustLib.instance.api.crateApiGetPage(
+  chapterId: chapterId,
+  filename: filename,
+);
 
 /// Emits progress events on a background thread.
 ///
@@ -142,6 +162,50 @@ class DemoProgress {
           message == other.message;
 }
 
+/// One decoded, un-scrambled page.
+class PageImageDto {
+  final Uint8List bytes;
+  final String mime;
+
+  const PageImageDto({required this.bytes, required this.mime});
+
+  @override
+  int get hashCode => bytes.hashCode ^ mime.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PageImageDto &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          mime == other.mime;
+}
+
+/// Chapter metadata for the reader.
+class ReaderChapterDto {
+  final PlatformInt64 id;
+  final String title;
+  final List<String> images;
+
+  const ReaderChapterDto({
+    required this.id,
+    required this.title,
+    required this.images,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ title.hashCode ^ images.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderChapterDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          images == other.images;
+}
+
 /// One comic in the Flutter search list.
 class SearchComicDto {
   final PlatformInt64 id;
@@ -205,4 +269,29 @@ class SearchPageDto {
           keyword == other.keyword &&
           total == other.total &&
           comics == other.comics;
+}
+
+/// Logged-in user profile.
+class UserProfileDto {
+  final String uid;
+  final String username;
+  final String photoUrl;
+
+  const UserProfileDto({
+    required this.uid,
+    required this.username,
+    required this.photoUrl,
+  });
+
+  @override
+  int get hashCode => uid.hashCode ^ username.hashCode ^ photoUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UserProfileDto &&
+          runtimeType == other.runtimeType &&
+          uid == other.uid &&
+          username == other.username &&
+          photoUrl == other.photoUrl;
 }

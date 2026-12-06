@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1030344701;
+  int get rustContentHash => -1482075248;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -87,9 +87,21 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiFailDemo();
 
+  Future<ReaderChapterDto> crateApiGetChapter({required PlatformInt64 id});
+
   Future<ComicDetailDto> crateApiGetComic({required PlatformInt64 id});
 
+  Future<PageImageDto> crateApiGetPage({
+    required PlatformInt64 chapterId,
+    required String filename,
+  });
+
   Future<String> crateApiGreet({required String name});
+
+  Future<UserProfileDto> crateApiLogin({
+    required String username,
+    required String password,
+  });
 
   Future<SearchPageDto> crateApiSearchComics({
     required String keyword,
@@ -224,7 +236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "fail_demo", argNames: []);
 
   @override
-  Future<ComicDetailDto> crateApiGetComic({required PlatformInt64 id}) {
+  Future<ReaderChapterDto> crateApiGetChapter({required PlatformInt64 id}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -234,6 +246,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             generalizedFrbRustBinding,
             serializer,
             funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_reader_chapter_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGetChapterConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGetChapterConstMeta =>
+      const TaskConstMeta(debugName: "get_chapter", argNames: ["id"]);
+
+  @override
+  Future<ComicDetailDto> crateApiGetComic({required PlatformInt64 id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
             port: port_,
           );
         },
@@ -252,6 +292,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "get_comic", argNames: ["id"]);
 
   @override
+  Future<PageImageDto> crateApiGetPage({
+    required PlatformInt64 chapterId,
+    required String filename,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(chapterId, serializer);
+          sse_encode_String(filename, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_page_image_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGetPageConstMeta,
+        argValues: [chapterId, filename],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGetPageConstMeta => const TaskConstMeta(
+    debugName: "get_page",
+    argNames: ["chapterId", "filename"],
+  );
+
+  @override
   Future<String> crateApiGreet({required String name}) {
     return handler.executeNormal(
       NormalTask(
@@ -261,7 +335,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 8,
             port: port_,
           );
         },
@@ -280,6 +354,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "greet", argNames: ["name"]);
 
   @override
+  Future<UserProfileDto> crateApiLogin({
+    required String username,
+    required String password,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(username, serializer);
+          sse_encode_String(password, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_user_profile_dto,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiLoginConstMeta,
+        argValues: [username, password],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLoginConstMeta => const TaskConstMeta(
+    debugName: "login",
+    argNames: ["username", "password"],
+  );
+
+  @override
   Future<SearchPageDto> crateApiSearchComics({
     required String keyword,
     required int page,
@@ -295,7 +403,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 10,
             port: port_,
           );
         },
@@ -409,6 +517,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PageImageDto dco_decode_page_image_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return PageImageDto(
+      bytes: dco_decode_list_prim_u_8_strict(arr[0]),
+      mime: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  ReaderChapterDto dco_decode_reader_chapter_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ReaderChapterDto(
+      id: dco_decode_i_64(arr[0]),
+      title: dco_decode_String(arr[1]),
+      images: dco_decode_list_String(arr[2]),
+    );
+  }
+
+  @protected
   SearchComicDto dco_decode_search_comic_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -453,6 +586,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void dco_decode_unit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return;
+  }
+
+  @protected
+  UserProfileDto dco_decode_user_profile_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return UserProfileDto(
+      uid: dco_decode_String(arr[0]),
+      username: dco_decode_String(arr[1]),
+      photoUrl: dco_decode_String(arr[2]),
+    );
   }
 
   @protected
@@ -572,6 +718,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PageImageDto sse_decode_page_image_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_bytes = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_mime = sse_decode_String(deserializer);
+    return PageImageDto(bytes: var_bytes, mime: var_mime);
+  }
+
+  @protected
+  ReaderChapterDto sse_decode_reader_chapter_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_images = sse_decode_list_String(deserializer);
+    return ReaderChapterDto(id: var_id, title: var_title, images: var_images);
+  }
+
+  @protected
   SearchComicDto sse_decode_search_comic_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_i_64(deserializer);
@@ -618,6 +781,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  UserProfileDto sse_decode_user_profile_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_uid = sse_decode_String(deserializer);
+    var var_username = sse_decode_String(deserializer);
+    var var_photoUrl = sse_decode_String(deserializer);
+    return UserProfileDto(
+      uid: var_uid,
+      username: var_username,
+      photoUrl: var_photoUrl,
+    );
   }
 
   @protected
@@ -745,6 +921,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_page_image_dto(PageImageDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.bytes, serializer);
+    sse_encode_String(self.mime, serializer);
+  }
+
+  @protected
+  void sse_encode_reader_chapter_dto(
+    ReaderChapterDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_list_String(self.images, serializer);
+  }
+
+  @protected
   void sse_encode_search_comic_dto(
     SearchComicDto self,
     SseSerializer serializer,
@@ -784,6 +978,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_user_profile_dto(
+    UserProfileDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.uid, serializer);
+    sse_encode_String(self.username, serializer);
+    sse_encode_String(self.photoUrl, serializer);
   }
 
   @protected

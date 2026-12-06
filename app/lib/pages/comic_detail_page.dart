@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/pages/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
 
 class ComicDetailPage extends StatefulWidget {
@@ -156,10 +157,12 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                   subtitle: Text('chapter id ${chapter.id}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Reader is next: ${chapter.title} (${chapter.id})',
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ChapterReaderPage(
+                          chapterId: chapter.id.toInt(),
+                          chapterTitle: chapter.title,
+                          comicName: comic.name,
                         ),
                       ),
                     );
@@ -231,7 +234,7 @@ class _Header extends StatelessWidget {
             Icon(Icons.menu_book_outlined, size: 18, color: scheme.onSurfaceVariant),
             const SizedBox(width: 6),
             Text(
-              '${comic.chapters.length} chapters',
+              '${comic.chapters.length} ${comic.chapters.length == 1 ? 'chapter' : 'chapters'}',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

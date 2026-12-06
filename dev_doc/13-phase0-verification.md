@@ -147,6 +147,8 @@ Android 真机（vivo V2465A / Android 15）实测：
 - 搜索 `384524` 返回 1 条结果，封面/标题/作者正常。
 - 点击结果进入详情页：封面、标题、作者、标签、简介、章节列表正常。
 - 单行本无 series 时按产品规则补 `第1话`（chapter id = comic id）。
+- 点击章节进入阅读器：137 页，PageView 滑动/预取/工具栏/页码正常。
+- 登录接口实测成功（uid=21713260）；仅请求一次，未做高频测试。
 - 深色 Material 3 布局与底部导航正常。
 
 Flutter 网络集成测试：
@@ -172,6 +174,8 @@ flutter test integration_test/network_test.dart -d linux
 | CLI `search` / `--json search` | ✅ 真实接口返回 |
 | `flutter test integration_test/network_test.dart -d linux` | ✅（搜索/详情） |
 | Android 真机详情页 | ✅ 封面/简介/章节列表 |
+| Android 真机阅读器 | ✅ 翻页/预取/工具栏 |
+| CLI `login` | ✅ 一次成功（账号信息仅本地） |
 | `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 
 ## 4. 偏差与决策
