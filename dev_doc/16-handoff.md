@@ -213,6 +213,8 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 ## 9. 最近提交
 
 ```text
+80d57ff feat: add settings, persistent download queue and local library
+f1ec95c docs: record download engine handoff
 82c3488 feat: add download queue engine and Flutter downloads page
 536508e fix: guard reader chrome before chapter loads; add CLI download slice
 095509d feat: prefetch and cancel reader page loads, polish scrubber
