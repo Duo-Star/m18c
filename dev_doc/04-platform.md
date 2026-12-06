@@ -51,7 +51,7 @@ Linux 注意：eframe 需要启用 `x11` / `wayland` feature（0.30 起默认不
 建议：
 
 ```toml
-eframe = { version = "0.37", features = ["wgpu", "wayland", "x11", "default_fonts"] }
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts"] }
 ```
 
 打包：

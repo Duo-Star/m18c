@@ -1,0 +1,12 @@
+/target
+/dist
+/.idea
+/.vscode
+*.log
+*.tmp
+.DS_Store
+
+# local config / data
+/config.toml
+/data/
+/cache/

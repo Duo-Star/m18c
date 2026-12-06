@@ -9,9 +9,9 @@
 | 下载队列 | `<data>/state/queue.json` | JSON | ✅ |
 | 阅读进度 | `<data>/state/reading.json` | JSON | ✅ |
 | 线路探测缓存 | `<cache>/mirrors.json` | JSON | 可重建 |
-| 漫画库 | `<download_dir>/**/元数据.json` | JSON | ✅ |
-| 章节目录 | `<download_dir>/**/章节元数据.json` | JSON | ✅ |
-| 导出记录 | 章节元数据内的标记 | - | ✅ |
+| 漫画库 | `<download_dir>/**/comic.json` | JSON | ✅ |
+| 章节目录 | `<download_dir>/**/chapter.json` | JSON | ✅ |
+| 导出记录 | 章节元数据 `exports` | - | ✅ |
 | 图片缓存 | `<cache>/images/` | 二进制 | 可重建 |
 | 阅读页缓存 | `<cache>/pages/` | 二进制 | 可重建 |
 | 日志 | `<data>/日志/` | JSON lines | 可选 |
@@ -72,50 +72,24 @@ disk_cache_mb = 1024
 
 ### 2.2 设计规则
 
-- 字段只增不改；删除字段时保留反序列化兼容（`#[serde(default)]`）。
-- 未知字段忽略（`deny_unknown_fields` 不启用），便于降级。
+- 使用 `schema_version` 标记格式版本；本版本内升级按顺序迁移。
+- 未知字段忽略，便于降级运行与后续加字段。
 - 配置文件损坏时：备份为 `config.toml.bak-<timestamp>`，使用默认配置启动，并提示用户。
 - 写入使用“临时文件 + fsync + rename”原子替换。
 - 配置变更通过 `ConfigService` 校验后再落盘，UI 不直接写文件。
-
-### 2.3 旧配置迁移
-
-读取旧版 `config.json`（camelCase），映射：
-
-| 旧字段 | 新字段 |
-|---|---|
-| `downloadDir` | `download.dir` |
-| `exportDir` | `download.export_dir` |
-| `downloadFormat` | `download.format` |
-| `dirFmt` | `download.dir_fmt` |
-| `shouldDownloadCover` | `download.download_cover` |
-| `chapterConcurrency` | `concurrency.chapters` |
-| `imgConcurrency` | `concurrency.images` |
-| `chapterDownloadIntervalSec` | `concurrency.chapter_interval_sec` |
-| `imgDownloadIntervalSec` | `concurrency.image_interval_sec` |
-| `downloadAllFavoritesIntervalSec` | `concurrency.favorites_interval_sec` |
-| `updateDownloadedComicsIntervalSec` | `concurrency.update_interval_sec` |
-| `apiDomainMode` / `customApiDomain` | `network.mirror` / `network.custom_mirror` |
-| `proxyMode` / `proxyHost` / `proxyPort` | `network.proxy` / `network.proxy_url` |
-| `enableFileLogger` | `logging.file_enabled` |
-| `createPdfConcurrency` | `export.pdf_concurrency` |
-| `enableMergePdf` | `export.merge_pdf` |
-| `exportSkipMode` | `export.skip_mode` |
-| `username` / `password` | 默认不迁移密码；用户重新登录 |
-
-迁移只执行一次，写入 `schema_version`。
+- **不读取、不迁移旧版 `config.json`**。首次启动生成全新配置。
 
 ## 3. 漫画库
 
-### 3.1 目录结构（兼容旧版）
+### 3.1 目录结构
 
 ```text
 <download_dir>/
 └── {comic_title}/
-    ├── 元数据.json
+    ├── comic.json
     ├── cover.jpg
     └── {chapter_title}/
-        ├── 章节元数据.json
+        ├── chapter.json
         ├── 0001.jpg
         ├── 0002.jpg
         └── ...
@@ -130,70 +104,60 @@ disk_cache_mb = 1024
 - 最后一个层级必须能唯一定位章节；倒数第二层定位漫画。
 - 模板解析结果必须经过文件名过滤。
 - 临时目录命名：`.m18c-tmp-{chapter_id}`，完成后原子重命名。
+- 元数据文件固定为 `comic.json` / `chapter.json`，不使用旧版文件名。
 
-### 3.2 漫画元数据（兼容字段）
+### 3.2 漫画元数据
 
-文件：`元数据.json`
+文件：`comic.json`
 
 ```json
 {
+  "schema_version": 1,
   "id": 384524,
-  "name": "蓦然回首",
-  "addtime": "2021-07-20 12:00:00",
+  "title": "蓦然回首",
+  "author": ["藤本树"],
+  "tags": ["短篇"],
   "description": "...",
-  "total_views": "123456",
-  "likes": "7890",
   "chapter_infos": [
     {
       "chapter_id": 384525,
-      "chapter_title": "第1话",
-      "order": 1,
-      "is_pdf_exported": false,
-      "is_cbz_exported": false
+      "title": "第1话",
+      "order": 1
     }
-  ],
-  "series_id": "0",
-  "comment_total": "12",
-  "author": ["藤本树"],
-  "tags": ["短篇"],
-  "works": [],
-  "actors": [],
-  "related_list": [],
-  "liked": false,
-  "is_favorite": false,
-  "is_aids": false
+  ]
 }
 ```
 
 规则：
-- 保持旧版字段名（camelCase 与下划线混用是旧版事实，读取时按旧版 `serde(rename)` 兼容）。
-- 新增字段必须可选，旧版读取时忽略。
-- `is_downloaded` / `comic_download_dir` 属于运行时字段，不写入文件。
-- 写入前先写 `元数据.json.tmp`，再 rename。
+- 字段统一 `snake_case`。
+- `chapter_infos` 只保存稳定信息；下载状态/导出状态放在章节元数据。
+- 运行时字段（本地路径、是否下载）不写入文件。
+- 写入前先写 `comic.json.tmp`，再 rename。
+- 不读取旧版 `元数据.json`。
 
 ### 3.3 章节元数据
 
-文件：`章节元数据.json`
+文件：`chapter.json`
 
 ```json
 {
+  "schema_version": 1,
   "chapter_id": 384525,
-  "chapter_title": "第1话",
+  "title": "第1话",
   "order": 1,
-  "is_pdf_exported": true,
-  "is_cbz_exported": false
+  "page_count": 42,
+  "downloaded_at": "2026-12-06T16:00:00Z",
+  "exports": {
+    "cbz": false,
+    "pdf": true
+  },
+  "content_hash": "sha256:..."
 }
 ```
 
-新增（可选）：
-```json
-{
-  "downloaded_at": "2026-12-06T16:00:00Z",
-  "image_count": 42,
-  "content_hash": "sha256:...",
-  "m18c_version": "1.0.0"
-}
-```
+- `exports` 记录是否曾导出过。
+- `content_hash` 可选，用于完整性校验。
+- 不读取旧版 `章节元数据.json`。
 
 ### 3.4 库索引
 
@@ -255,7 +219,7 @@ pub struct ComicLocation {
 ## 5. 导出与阅读状态
 
 ### 5.1 导出状态
-- 章节级：`is_pdf_exported` / `is_cbz_exported` 写入章节元数据。
+- 章节级：`exports.cbz` / `exports.pdf` 写入 `chapter.json`。
 - 导出文件已存在判断：以文件系统为准，元数据只作提示。
 - 导出任务不持久化（可重跑），但 UI 可显示本次会话进度。
 
@@ -331,7 +295,7 @@ pub struct ComicLocation {
 
 - 目录：`<data>/日志/`
 - 文件名：`m18c.YYYY-MM-DD.log`
-- 格式：JSON lines（与旧版一致），字段：timestamp、level、target、fields、spans、file、line
+- 格式：JSON lines，字段：timestamp、level、target、fields、spans、file、line
 - GUI 实时日志：环形缓冲（默认 5000 条），不落盘
 - 文件日志默认开启，可关闭
 - 单文件按天滚动；总大小超过 100MB 时提示清理
@@ -359,11 +323,12 @@ fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
 - 目录 rename 在同一文件系统内原子；临时目录必须与目标目录同父。
 - 磁盘满、权限错误必须转为 `StorageError` 并提示。
 
-## 9. 数据迁移与备份
+## 9. 版本与备份
 
-- 启动时检查 `schema_version`，执行顺序迁移。
-- 迁移前备份配置与队列。
-- 库元数据不做破坏性迁移；新增字段只追加。
+- 启动时检查 `schema_version`，执行本版本内的顺序迁移。
+- 迁移前备份配置、队列、阅读进度。
+- 库元数据升级只追加字段，不破坏已有文件。
+- **不处理旧版（jmcomic-downloader）数据格式**；用户如需迁移，自行转换或不迁移。
 - 提供 `m18c config export/import`（P2）。
 
 ## 10. 隐私与安全

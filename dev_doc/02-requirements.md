@@ -100,7 +100,7 @@
 | LIB-05 | 多选 / 批量操作 | P1 | ✅ | ✅ |
 | LIB-06 | 打开下载目录 | P1 | ✅ | ⚠️ |
 | LIB-07 | 更新库存 | P1 | ✅ | ✅ |
-| LIB-08 | 导入旧版库（兼容元数据） | P0 | ✅ | ✅ |
+| LIB-08 | 本版本库格式的导入/导出 | P2 | ✅ | ✅ | 备份/恢复用 |
 | LIB-09 | 删除本地漫画（可选进回收站） | P2 | ✅ | ✅ |
 | LIB-10 | 库统计（数量/占用空间） | P2 | ✅ | ✅ |
 | LIB-11 | 从库存直接阅读 | P0 | ✅ | ✅ |
@@ -245,12 +245,13 @@ m18c [全局选项] <命令>
 - NFR-O1：错误包含 `code`、用户可读消息、技术详情、上下文。
 - NFR-O2：关键路径有 `tracing` span（搜索、详情、阅读、下载、导出、线路探测）。
 
-## 4. 兼容性需求
+## 4. 数据格式与版本
 
-- 读取原版 `元数据.json` / `章节元数据.json`（camelCase），并支持原版目录结构。
-- 读取原版 `config.json` 并迁移到新配置（字段名映射，未知字段忽略）。
-- 新版本写回时保持原版可读（不删除原字段），便于双向切换。
-- 目录命名模板支持原版全部变量：`comic_id`、`chapter_id`、`comic_title`、`chapter_title`、`author`、`order`。
+- 配置使用 TOML（`config.toml`），带 `schema_version`。
+- 漫画库使用自有格式：`comic.json` / `chapter.json`，字段统一 `snake_case`。
+- 不读取、不迁移旧版（jmcomic-downloader）的 `config.json` / `元数据.json` / `章节元数据.json`。
+- 仅保证本版本内的 schema 升级；跨大版本不承诺自动迁移。
+- 目录命名模板仍支持 `comic_id`、`chapter_id`、`comic_title`、`chapter_title`、`author`、`order`，这是产品能力，不是兼容负担。
 
 ## 5. 明确不做
 

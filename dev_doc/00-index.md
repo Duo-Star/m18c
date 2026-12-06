@@ -3,7 +3,7 @@
 > 项目：m18c（禁漫客户端重写版）
 > 状态：规划阶段
 > 平台：Windows / Linux / Android（Web 路线已放弃）
-> 技术基线：Rust 1.96 / edition 2024 / egui + eframe 0.37
+> 技术基线：Rust 1.96 / edition 2024 / egui + eframe 0.38
 > 文档更新时间：2026-12
 
 ## 1. 文档地图
@@ -22,6 +22,7 @@
 | [10-testing.md](10-testing.md) | 测试策略、夹具、CI、验收门禁 | 开发 |
 | [11-risks-decisions.md](11-risks-decisions.md) | 风险登记、架构决策记录、开放问题 | 所有人 |
 | [12-reader.md](12-reader.md) | 即时漫画浏览（阅读器）的设计、交互、缓存与测试 | 开发 |
+| [13-phase0-verification.md](13-phase0-verification.md) | Phase 0 实施与验证记录 | 所有人 |
 
 ## 2. 一句话定位
 
@@ -50,7 +51,7 @@
 | 领域 | 选择 | 说明 |
 |---|---|---|
 | 语言 | Rust 1.96+ / edition 2024 | 与现有工具链一致 |
-| GUI | `egui` + `eframe 0.37` | 原生渲染，桌面 / Android 同一套代码 |
+| GUI | `egui` + `eframe 0.38` | 原生渲染，桌面 / Android 同一套代码 |
 | 渲染后端 | `wgpu`（默认，Android 启用 GLES） | 可保留 `glow` 回退 |
 | 设计系统 | 自建 M3 token + 轻量组件层 | 不把核心体验押在 pre-1.0 组件库上 |
 | HTTP | `reqwest` + `rustls-tls` | 避免 OpenSSL 平台差异 |

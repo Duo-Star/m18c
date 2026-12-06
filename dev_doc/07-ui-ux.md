@@ -14,7 +14,7 @@
 
 ### 1.1 技术选择
 
-- `egui 0.37` 自带主题能力有限，Material 3 需要自建 token 层。
+- `egui 0.38` 自带主题能力有限，Material 3 需要自建 token 层。
 - 备选 `egui-material3`（pre-1.0）只作为组件参考，不作为硬依赖。
 - 在 `m18c-ui` 中实现：
   - `Theme`（颜色角色 + 字体 + 间距 + 圆角）

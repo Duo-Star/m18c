@@ -1,0 +1,21 @@
+[package]
+name = "m18c-cli"
+description = "Command-line interface for m18c"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "m18c"
+path = "src/main.rs"
+
+[dependencies]
+m18c-app.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true
