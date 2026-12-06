@@ -18,6 +18,13 @@ void main() {
     expect(page.comics.first.name, isNotEmpty);
   });
 
+  test('comic detail returns chapters', () async {
+    final comic = await getComic(id: 384524);
+    expect(comic.id, 384524);
+    expect(comic.name, isNotEmpty);
+    expect(comic.chapters, isNotEmpty);
+  });
+
   test('keyword search returns results', () async {
     final page = await searchComics(
       keyword: '藤本タツキ',

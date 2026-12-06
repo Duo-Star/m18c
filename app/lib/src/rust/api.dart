@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -37,12 +37,85 @@ Future<SearchPageDto> searchComics({
   sort: sort,
 );
 
+/// Fetch comic detail including the chapter list.
+Future<ComicDetailDto> getComic({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiGetComic(id: id);
+
 /// Emits progress events on a background thread.
 ///
 /// The stream is used by the Flutter shell to validate event delivery and
 /// cancellation behavior before the real download engine lands.
 Stream<DemoProgress> demoProgress({required int total}) =>
     RustLib.instance.api.crateApiDemoProgress(total: total);
+
+/// One chapter in the Flutter detail page.
+class ChapterDto {
+  final PlatformInt64 id;
+  final String title;
+  final PlatformInt64 order;
+
+  const ChapterDto({
+    required this.id,
+    required this.title,
+    required this.order,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ title.hashCode ^ order.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          order == other.order;
+}
+
+/// Full comic detail for the Flutter detail page.
+class ComicDetailDto {
+  final PlatformInt64 id;
+  final String name;
+  final List<String> author;
+  final List<String> tags;
+  final String description;
+  final String coverUrl;
+  final List<ChapterDto> chapters;
+
+  const ComicDetailDto({
+    required this.id,
+    required this.name,
+    required this.author,
+    required this.tags,
+    required this.description,
+    required this.coverUrl,
+    required this.chapters,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      author.hashCode ^
+      tags.hashCode ^
+      description.hashCode ^
+      coverUrl.hashCode ^
+      chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComicDetailDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          author == other.author &&
+          tags == other.tags &&
+          description == other.description &&
+          coverUrl == other.coverUrl &&
+          chapters == other.chapters;
+}
 
 /// Lightweight progress event used by the Phase 0 integration spike.
 class DemoProgress {

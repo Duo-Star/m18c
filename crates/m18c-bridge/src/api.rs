@@ -35,6 +35,26 @@ pub struct SearchPageDto {
     pub comics: Vec<SearchComicDto>,
 }
 
+/// One chapter in the Flutter detail page.
+#[derive(Debug, Clone)]
+pub struct ChapterDto {
+    pub id: i64,
+    pub title: String,
+    pub order: i64,
+}
+
+/// Full comic detail for the Flutter detail page.
+#[derive(Debug, Clone)]
+pub struct ComicDetailDto {
+    pub id: i64,
+    pub name: String,
+    pub author: Vec<String>,
+    pub tags: Vec<String>,
+    pub description: String,
+    pub cover_url: String,
+    pub chapters: Vec<ChapterDto>,
+}
+
 static CLIENT: OnceLock<Result<JmClient, String>> = OnceLock::new();
 
 fn client() -> anyhow::Result<&'static JmClient> {
@@ -87,6 +107,28 @@ pub fn search_comics(keyword: String, page: u32, sort: String) -> anyhow::Result
                 category: comic.category,
                 category_sub: comic.category_sub,
                 cover_url: comic.cover_url,
+            })
+            .collect(),
+    })
+}
+
+/// Fetch comic detail including the chapter list.
+pub fn get_comic(id: i64) -> anyhow::Result<ComicDetailDto> {
+    let comic = client()?.get_comic(id)?;
+    Ok(ComicDetailDto {
+        id: comic.id.get(),
+        name: comic.name,
+        author: comic.author,
+        tags: comic.tags,
+        description: comic.description,
+        cover_url: comic.cover_url,
+        chapters: comic
+            .chapters
+            .into_iter()
+            .map(|chapter| ChapterDto {
+                id: chapter.id.get(),
+                title: chapter.title,
+                order: chapter.order,
             })
             .collect(),
     })

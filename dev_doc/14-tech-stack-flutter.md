@@ -140,6 +140,7 @@ cargo run -p m18c-xtask -- check-layers
 - Flutter 壳层 + M3：完成。
 - FRB 命令/异步/流/错误：完成。
 - 搜索（关键词 + JM 号 + 排序 + 分页）：完成。
+- 漫画详情页（封面/作者/标签/简介/章节列表）：完成。
 - Android 真机验证：完成（vivo V2465A / Android 15）。
 - 详情/阅读/下载/导出：待实现。
 

@@ -84,7 +84,25 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Some(Command::Comic { id }) => {
-            println!("comic is not implemented yet (id={id})");
+            let client = JmClient::new()?;
+            let comic = client.get_comic(id)?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&comic)?);
+            } else {
+                println!("{} ({})", comic.name, comic.id);
+                println!("author: {}", comic.author.join(", "));
+                println!("tags: {}", comic.tags.join(", "));
+                println!("chapters: {}", comic.chapters.len());
+                for chapter in comic.chapters.iter().take(30) {
+                    println!(
+                        "  #{:<4} {:<8} {}",
+                        chapter.order, chapter.id, chapter.title
+                    );
+                }
+                if comic.chapters.len() > 30 {
+                    println!("  ... and {} more", comic.chapters.len() - 30);
+                }
+            }
         }
         Some(Command::Pages { chapter_id, json }) => {
             if json || cli.json {

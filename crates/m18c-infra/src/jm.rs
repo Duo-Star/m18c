@@ -320,7 +320,7 @@ impl JmClient {
             ))
         })?;
 
-        let chapters = comic
+        let chapters: Vec<ChapterSummary> = comic
             .series
             .into_iter()
             .enumerate()
@@ -340,6 +340,18 @@ impl JmClient {
                 })
             })
             .collect();
+
+        let chapters = if chapters.is_empty() {
+            // Some one-shot works expose no series; the chapter id equals the
+            // comic id in that case (same product rule as the original app).
+            vec![ChapterSummary {
+                id: ChapterId::new(comic.id),
+                title: "第1话".to_owned(),
+                order: 1,
+            }]
+        } else {
+            chapters
+        };
 
         Ok(ComicDetail {
             id: ComicId::new(comic.id),

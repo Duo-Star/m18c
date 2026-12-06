@@ -1,0 +1,305 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:m18c/src/rust/api.dart';
+
+class ComicDetailPage extends StatefulWidget {
+  const ComicDetailPage({
+    super.key,
+    required this.comicId,
+    this.initialName,
+    this.initialCoverUrl,
+  });
+
+  final int comicId;
+  final String? initialName;
+  final String? initialCoverUrl;
+
+  @override
+  State<ComicDetailPage> createState() => _ComicDetailPageState();
+}
+
+class _ComicDetailPageState extends State<ComicDetailPage> {
+  ComicDetailDto? _comic;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final comic = await getComic(id: widget.comicId);
+      if (!mounted) return;
+      setState(() => _comic = comic);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _comic?.name ?? widget.initialName ?? 'Comic ${widget.comicId}';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            tooltip: 'Download (next slice)',
+            onPressed: null,
+            icon: const Icon(Icons.download_outlined),
+          ),
+        ],
+      ),
+      body: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_loading && _comic == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_error != null && _comic == null) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline, size: 40),
+                    const SizedBox(height: 12),
+                    const Text('Failed to load comic'),
+                    const SizedBox(height: 8),
+                    SelectableText(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final comic = _comic!;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _Header(comic: comic),
+          const SizedBox(height: 16),
+          if (comic.description.trim().isNotEmpty) ...[
+            _SectionTitle(title: 'Description', trailing: '${comic.tags.length} tags'),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SelectableText(
+                  comic.description,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          _SectionTitle(
+            title: 'Chapters',
+            trailing: '${comic.chapters.length}',
+          ),
+          const SizedBox(height: 8),
+          if (comic.chapters.isEmpty)
+            const Card(
+              child: ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('No chapters returned by the API'),
+              ),
+            )
+          else
+            for (final chapter in comic.chapters)
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: CircleAvatar(
+                    child: Text('${chapter.order}'),
+                  ),
+                  title: Text(
+                    chapter.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text('chapter id ${chapter.id}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Reader is next: ${chapter.title} (${chapter.id})',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.comic});
+
+  final ComicDetailDto comic;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    final cover = ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        width: 150,
+        height: 200,
+        child: Image.network(
+          comic.coverUrl,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stack) => ColoredBox(
+            color: scheme.surfaceContainerHighest,
+            child: Icon(
+              Icons.image_not_supported_outlined,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(comic.name, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        if (comic.author.isNotEmpty)
+          Text(
+            comic.author.join(', '),
+            style: theme.textTheme.titleSmall?.copyWith(color: scheme.primary),
+          ),
+        const SizedBox(height: 12),
+        if (comic.tags.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tag in comic.tags)
+                Chip(
+                  label: Text(tag),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Icon(Icons.menu_book_outlined, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(
+              '${comic.chapters.length} chapters',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Icon(Icons.tag, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(
+              '${comic.id}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 520) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(child: cover),
+                  const SizedBox(height: 16),
+                  info,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                cover,
+                const SizedBox(width: 20),
+                Expanded(child: info),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title, this.trailing});
+
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const Spacer(),
+        if (trailing != null)
+          Text(
+            trailing!,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+}

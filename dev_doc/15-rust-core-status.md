@@ -11,13 +11,17 @@
 | `m18c-core` | ◐ 骨架 | `Clock` / `EventSink` 端口；下载/阅读/库/导出的状态机尚未实现 |
 | `m18c-infra` | ✅ 网络纵切 | 签名、AES-256-ECB 解密、reqwest + rustls、多线路回退、`/search`、`/album`、JM 号 redirect |
 | `m18c-app` | ◐ 骨架 | 版本 banner；应用服务/AppState 尚未实现 |
-| `m18c-bridge` | ✅ 搜索 | `coreVersion` / `greet` / `echoAsync` / `failDemo` / `demoProgress` / `searchComics` |
-| `m18c-cli` | ◐ 搜索 | `search`（人类可读 + `--json`）、`doctor`；`comic` / `pages` 仍是占位 |
+| `m18c-bridge` | ✅ 搜索 + 详情 | `searchComics` / `getComic` + 原有 demo 接口 |
+| `m18c-cli` | ◐ 搜索/详情 | `search`、`comic`（均支持 `--json`）、`doctor`；`pages` 仍是占位 |
 | `m18c-xtask` | ✅ | 分层依赖检查 |
 
 ## 2. 已验证
 
 ```bash
+# CLI
+cargo run -p m18c-cli -- search "蓦然回首"
+cargo run -p m18c-cli -- comic 384524
+
 # Rust
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
@@ -54,7 +58,7 @@ Android 真机（vivo V2465A / Android 15）已实测：
 | 登录 / Cookie / 用户信息 | ☐ |
 | 每周必看 | ☐ |
 | 收藏夹 | ☐ |
-| 漫画详情桥接 + Flutter 详情页 | ☐（Rust 已有 `/album` 解析） |
+| 漫画详情桥接 + Flutter 详情页 | ✅（封面/作者/标签/简介/章节列表） |
 | 章节详情 / scramble_id / 图片 URL | ☐ |
 | 下载引擎 / 队列 / 断点续传 | ☐ |
 | 图片管线 / 阅读器 | ☐ |

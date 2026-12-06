@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/src/rust/api.dart';
 
 class SearchPage extends StatefulWidget {
@@ -171,10 +172,12 @@ class _SearchPageState extends State<SearchPage> {
             _ComicCard(
               comic: comic,
               onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Detail page is next: ${comic.name} (${comic.id})',
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ComicDetailPage(
+                      comicId: comic.id.toInt(),
+                      initialName: comic.name,
+                      initialCoverUrl: comic.coverUrl,
                     ),
                   ),
                 );

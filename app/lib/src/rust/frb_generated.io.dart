@@ -33,10 +33,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  ChapterDto dco_decode_chapter_dto(dynamic raw);
+
+  @protected
+  ComicDetailDto dco_decode_comic_detail_dto(dynamic raw);
+
+  @protected
   DemoProgress dco_decode_demo_progress(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ChapterDto> dco_decode_list_chapter_dto(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -71,10 +83,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  ChapterDto sse_decode_chapter_dto(SseDeserializer deserializer);
+
+  @protected
+  ComicDetailDto sse_decode_comic_detail_dto(SseDeserializer deserializer);
+
+  @protected
   DemoProgress sse_decode_demo_progress(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ChapterDto> sse_decode_list_chapter_dto(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -121,10 +145,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chapter_dto(ChapterDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_comic_detail_dto(
+    ComicDetailDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_demo_progress(DemoProgress self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_chapter_dto(
+    List<ChapterDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_prim_u_8_strict(
