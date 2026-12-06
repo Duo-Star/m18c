@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `download_job_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `build_client`, `client_cell`, `client`, `download_job_dto`, `library_comic_dto`, `rebuild_client`, `settings_from_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -54,6 +54,30 @@ Future<void> initStorage({required String dataDir, required String cacheDir}) =>
       dataDir: dataDir,
       cacheDir: cacheDir,
     );
+
+/// Load settings, apply cache limits, restore the download queue and warm the
+/// shared HTTP client. Call after [`init_storage`].
+Future<void> initializeApp() => RustLib.instance.api.crateApiInitializeApp();
+
+/// Current persisted settings.
+Future<SettingsDto> loadSettings() =>
+    RustLib.instance.api.crateApiLoadSettings();
+
+/// Save settings and apply the parts that can change at runtime.
+Future<void> saveSettings({required SettingsDto settings}) =>
+    RustLib.instance.api.crateApiSaveSettings(settings: settings);
+
+/// Resolved download root (settings override or the default).
+Future<String> getDownloadRoot() =>
+    RustLib.instance.api.crateApiGetDownloadRoot();
+
+/// Current page cache usage.
+Future<CacheStatsDto> getCacheStats() =>
+    RustLib.instance.api.crateApiGetCacheStats();
+
+/// Clear cached reader pages and return the freed number of bytes.
+Future<BigInt> clearPageCache() =>
+    RustLib.instance.api.crateApiClearPageCache();
 
 /// Return a cached display page path, fetching/unscrambling if needed.
 Future<String> getPagePath({
@@ -102,6 +126,32 @@ Future<void> saveReadingProgress({
 /// Fetch chapter metadata and ordered image names.
 Future<ReaderChapterDto> getChapter({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiGetChapter(id: id);
+
+/// Chapter metadata for reading: prefer the downloaded manifest, then online.
+Future<ReaderChapterDto> getChapterForReading({
+  required PlatformInt64 comicId,
+  required PlatformInt64 chapterId,
+}) => RustLib.instance.api.crateApiGetChapterForReading(
+  comicId: comicId,
+  chapterId: chapterId,
+);
+
+/// Return a downloaded page path when the chapter is available locally.
+Future<String?> getLocalPagePath({
+  required PlatformInt64 comicId,
+  required PlatformInt64 chapterId,
+  required int index,
+  required String filename,
+}) => RustLib.instance.api.crateApiGetLocalPagePath(
+  comicId: comicId,
+  chapterId: chapterId,
+  index: index,
+  filename: filename,
+);
+
+/// Scan the configured download root for downloaded comics.
+Future<List<LibraryComicDto>> scanLibrary() =>
+    RustLib.instance.api.crateApiScanLibrary();
 
 /// Fetch and un-scramble one page, ready for `Image.memory`.
 Future<PageImageDto> getPage({
@@ -163,6 +213,42 @@ Stream<DownloadEventDto> downloadEvents() =>
 /// cancellation behavior before the real download engine lands.
 Stream<DemoProgress> demoProgress({required int total}) =>
     RustLib.instance.api.crateApiDemoProgress(total: total);
+
+/// Cache settings shared with Flutter.
+class CacheSettingsDto {
+  final int pageCacheMaxMb;
+
+  const CacheSettingsDto({required this.pageCacheMaxMb});
+
+  @override
+  int get hashCode => pageCacheMaxMb.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CacheSettingsDto &&
+          runtimeType == other.runtimeType &&
+          pageCacheMaxMb == other.pageCacheMaxMb;
+}
+
+/// Page cache usage.
+class CacheStatsDto {
+  final BigInt files;
+  final BigInt bytes;
+
+  const CacheStatsDto({required this.files, required this.bytes});
+
+  @override
+  int get hashCode => files.hashCode ^ bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CacheStatsDto &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          bytes == other.bytes;
+}
 
 /// One chapter in the Flutter detail page.
 class ChapterDto {
@@ -337,6 +423,170 @@ class DownloadJobDto {
           updatedAt == other.updatedAt;
 }
 
+/// Download settings shared with Flutter.
+class DownloadSettingsDto {
+  final String root;
+  final int activeChapters;
+  final int pageWorkers;
+  final bool autoResume;
+
+  const DownloadSettingsDto({
+    required this.root,
+    required this.activeChapters,
+    required this.pageWorkers,
+    required this.autoResume,
+  });
+
+  @override
+  int get hashCode =>
+      root.hashCode ^
+      activeChapters.hashCode ^
+      pageWorkers.hashCode ^
+      autoResume.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DownloadSettingsDto &&
+          runtimeType == other.runtimeType &&
+          root == other.root &&
+          activeChapters == other.activeChapters &&
+          pageWorkers == other.pageWorkers &&
+          autoResume == other.autoResume;
+}
+
+/// One downloaded chapter in the local library.
+class LibraryChapterDto {
+  final PlatformInt64 chapterId;
+  final String title;
+  final int pages;
+  final int downloaded;
+  final bool completed;
+  final BigInt updatedAt;
+  final String path;
+
+  const LibraryChapterDto({
+    required this.chapterId,
+    required this.title,
+    required this.pages,
+    required this.downloaded,
+    required this.completed,
+    required this.updatedAt,
+    required this.path,
+  });
+
+  @override
+  int get hashCode =>
+      chapterId.hashCode ^
+      title.hashCode ^
+      pages.hashCode ^
+      downloaded.hashCode ^
+      completed.hashCode ^
+      updatedAt.hashCode ^
+      path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryChapterDto &&
+          runtimeType == other.runtimeType &&
+          chapterId == other.chapterId &&
+          title == other.title &&
+          pages == other.pages &&
+          downloaded == other.downloaded &&
+          completed == other.completed &&
+          updatedAt == other.updatedAt &&
+          path == other.path;
+}
+
+/// One downloaded comic in the local library.
+class LibraryComicDto {
+  final PlatformInt64 comicId;
+  final String name;
+  final String coverUrl;
+  final List<LibraryChapterDto> chapters;
+  final int pages;
+  final int downloadedPages;
+  final BigInt bytes;
+  final BigInt updatedAt;
+  final String path;
+
+  const LibraryComicDto({
+    required this.comicId,
+    required this.name,
+    required this.coverUrl,
+    required this.chapters,
+    required this.pages,
+    required this.downloadedPages,
+    required this.bytes,
+    required this.updatedAt,
+    required this.path,
+  });
+
+  @override
+  int get hashCode =>
+      comicId.hashCode ^
+      name.hashCode ^
+      coverUrl.hashCode ^
+      chapters.hashCode ^
+      pages.hashCode ^
+      downloadedPages.hashCode ^
+      bytes.hashCode ^
+      updatedAt.hashCode ^
+      path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryComicDto &&
+          runtimeType == other.runtimeType &&
+          comicId == other.comicId &&
+          name == other.name &&
+          coverUrl == other.coverUrl &&
+          chapters == other.chapters &&
+          pages == other.pages &&
+          downloadedPages == other.downloadedPages &&
+          bytes == other.bytes &&
+          updatedAt == other.updatedAt &&
+          path == other.path;
+}
+
+/// Network settings shared with Flutter.
+class NetworkSettingsDto {
+  final String proxyMode;
+  final String proxyUrl;
+  final String mirrorMode;
+  final List<String> mirrors;
+  final int timeoutSecs;
+
+  const NetworkSettingsDto({
+    required this.proxyMode,
+    required this.proxyUrl,
+    required this.mirrorMode,
+    required this.mirrors,
+    required this.timeoutSecs,
+  });
+
+  @override
+  int get hashCode =>
+      proxyMode.hashCode ^
+      proxyUrl.hashCode ^
+      mirrorMode.hashCode ^
+      mirrors.hashCode ^
+      timeoutSecs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NetworkSettingsDto &&
+          runtimeType == other.runtimeType &&
+          proxyMode == other.proxyMode &&
+          proxyUrl == other.proxyUrl &&
+          mirrorMode == other.mirrorMode &&
+          mirrors == other.mirrors &&
+          timeoutSecs == other.timeoutSecs;
+}
+
 /// One decoded, un-scrambled page.
 class PageImageDto {
   final Uint8List bytes;
@@ -480,6 +730,67 @@ class SearchPageDto {
           keyword == other.keyword &&
           total == other.total &&
           comics == other.comics;
+}
+
+/// Full settings document.
+class SettingsDto {
+  final UiSettingsDto ui;
+  final NetworkSettingsDto network;
+  final DownloadSettingsDto download;
+  final CacheSettingsDto cache;
+
+  const SettingsDto({
+    required this.ui,
+    required this.network,
+    required this.download,
+    required this.cache,
+  });
+
+  @override
+  int get hashCode =>
+      ui.hashCode ^ network.hashCode ^ download.hashCode ^ cache.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SettingsDto &&
+          runtimeType == other.runtimeType &&
+          ui == other.ui &&
+          network == other.network &&
+          download == other.download &&
+          cache == other.cache;
+}
+
+/// UI settings shared with Flutter.
+class UiSettingsDto {
+  final String themeMode;
+  final String colorMode;
+  final String seedColor;
+  final String language;
+
+  const UiSettingsDto({
+    required this.themeMode,
+    required this.colorMode,
+    required this.seedColor,
+    required this.language,
+  });
+
+  @override
+  int get hashCode =>
+      themeMode.hashCode ^
+      colorMode.hashCode ^
+      seedColor.hashCode ^
+      language.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UiSettingsDto &&
+          runtimeType == other.runtimeType &&
+          themeMode == other.themeMode &&
+          colorMode == other.colorMode &&
+          seedColor == other.seedColor &&
+          language == other.language;
 }
 
 /// Logged-in user profile.

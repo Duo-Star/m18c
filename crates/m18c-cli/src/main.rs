@@ -103,7 +103,7 @@ fn main() -> anyhow::Result<()> {
             let sort = SearchSort::parse(&sort).ok_or_else(|| {
                 anyhow::anyhow!("invalid sort `{sort}` (latest|views|pictures|likes)")
             })?;
-            let client = JmClient::new()?;
+            let client = new_client()?;
             let result = client.search(&keyword, page, sort)?;
 
             if cli.json {
@@ -124,7 +124,7 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Some(Command::Comic { id }) => {
-            let client = JmClient::new()?;
+            let client = new_client()?;
             let comic = client.get_comic(id)?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&comic)?);
@@ -145,7 +145,7 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Some(Command::Pages { chapter_id, json }) => {
-            let client = JmClient::new()?;
+            let client = new_client()?;
             let chapter = client.get_chapter(chapter_id)?;
             if json || cli.json {
                 println!("{}", serde_json::to_string_pretty(&chapter)?);
@@ -162,7 +162,7 @@ fn main() -> anyhow::Result<()> {
             filename,
             out,
         }) => {
-            let client = JmClient::new()?;
+            let client = new_client()?;
             let page = client.get_page(chapter_id, &filename)?;
             std::fs::write(&out, &page.bytes)?;
             println!(
@@ -176,7 +176,7 @@ fn main() -> anyhow::Result<()> {
             let password = password
                 .or_else(|| std::env::var("M18C_PASSWORD").ok())
                 .ok_or_else(|| anyhow::anyhow!("pass --password or set M18C_PASSWORD"))?;
-            let client = JmClient::new()?;
+            let client = new_client()?;
             let profile = client.login(&username, &password)?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&profile)?);
@@ -191,7 +191,14 @@ fn main() -> anyhow::Result<()> {
             limit_chapters,
             out,
         }) => {
-            let client = Arc::new(JmClient::new()?);
+            let client = Arc::new(new_client()?);
+            let settings = m18c_infra::settings::Settings::load()?;
+            let manager = DownloadManager::global();
+            manager.configure(
+                settings.download.active_chapters,
+                settings.download.page_workers,
+            );
+            manager.restore(Arc::clone(&client))?;
             let comic = client.get_comic(comic_id)?;
             let mut selected: Vec<_> = comic
                 .chapters
@@ -228,7 +235,6 @@ fn main() -> anyhow::Result<()> {
                 );
             }
 
-            let manager = DownloadManager::global();
             let mut ids = Vec::with_capacity(selected.len());
             for chapter in &selected {
                 let request = ChapterDownloadRequest {
@@ -309,6 +315,11 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn new_client() -> anyhow::Result<JmClient> {
+    let settings = m18c_infra::settings::Settings::load()?;
+    Ok(JmClient::new_with_config(settings.client_config())?)
 }
 
 fn print_download_line(job: &DownloadJob) {

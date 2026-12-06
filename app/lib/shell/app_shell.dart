@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/bridge_page.dart';
 import 'package:m18c/pages/downloads_page.dart';
+import 'package:m18c/pages/library_page.dart';
 import 'package:m18c/pages/search_page.dart';
-import 'package:m18c/pages/placeholder_page.dart';
+import 'package:m18c/pages/settings_page.dart';
+import 'package:m18c/settings/settings_controller.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
+    required this.settingsController,
     required this.isDark,
     required this.onToggleTheme,
   });
 
+  final SettingsController settingsController;
   final bool isDark;
   final VoidCallback onToggleTheme;
 
@@ -24,53 +29,46 @@ class _AppShellState extends State<AppShell> {
   static const _destinations = <_Destination>[
     _Destination(
       label: 'Search',
+      labelZh: '搜索',
       icon: Icons.search_outlined,
       selectedIcon: Icons.search,
-      description: 'Search comics, open a chapter and read instantly.',
     ),
     _Destination(
       label: 'Library',
+      labelZh: '库存',
       icon: Icons.collections_bookmark_outlined,
       selectedIcon: Icons.collections_bookmark,
-      description: 'Browse downloaded comics and export CBZ/PDF.',
     ),
     _Destination(
       label: 'Downloads',
+      labelZh: '下载',
       icon: Icons.download_outlined,
       selectedIcon: Icons.download,
-      description: 'Queue, progress, pause/resume and retry.',
     ),
     _Destination(
       label: 'Bridge',
+      labelZh: '桥接',
       icon: Icons.hub_outlined,
       selectedIcon: Icons.hub,
-      description: 'Flutter ↔ Rust integration spike (Phase 0).',
     ),
     _Destination(
       label: 'Settings',
+      labelZh: '设置',
       icon: Icons.settings_outlined,
       selectedIcon: Icons.settings,
-      description: 'Network, mirrors, proxy, reader and storage.',
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final pages = <Widget>[
       const SearchPage(),
-      PlaceholderPage(
-        title: _destinations[1].label,
-        icon: _destinations[1].selectedIcon,
-        description: _destinations[1].description,
-      ),
+      const LibraryPage(),
       const DownloadsPage(),
       const BridgePage(),
-      PlaceholderPage(
-        title: _destinations[4].label,
-        icon: _destinations[4].selectedIcon,
-        description: _destinations[4].description,
-      ),
+      SettingsPage(controller: widget.settingsController),
     ];
     final page = IndexedStack(index: _index, children: pages);
 
@@ -79,7 +77,9 @@ class _AppShellState extends State<AppShell> {
         title: const Text('m18c'),
         actions: [
           IconButton(
-            tooltip: widget.isDark ? 'Switch to light' : 'Switch to dark',
+            tooltip: widget.isDark
+                ? strings.t('Switch to light', '切换到日间')
+                : strings.t('Switch to dark', '切换到夜间'),
             onPressed: widget.onToggleTheme,
             icon: Icon(
               widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -105,7 +105,7 @@ class _AppShellState extends State<AppShell> {
                       NavigationRailDestination(
                         icon: Icon(item.icon),
                         selectedIcon: Icon(item.selectedIcon),
-                        label: Text(item.label),
+                        label: Text(strings.t(item.label, item.labelZh)),
                       ),
                   ],
                 ),
@@ -124,27 +124,26 @@ class _AppShellState extends State<AppShell> {
                   NavigationDestination(
                     icon: Icon(item.icon),
                     selectedIcon: Icon(item.selectedIcon),
-                    label: item.label,
+                    label: strings.t(item.label, item.labelZh),
                   ),
               ],
             ),
     );
   }
-
 }
 
 class _Destination {
   const _Destination({
     required this.label,
+    required this.labelZh,
     required this.icon,
     required this.selectedIcon,
-    required this.description,
   });
 
   final String label;
+  final String labelZh;
   final IconData icon;
   final IconData selectedIcon;
-  final String description;
 }
 
 class _BrandMark extends StatelessWidget {

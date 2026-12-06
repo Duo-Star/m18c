@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/src/rust/api.dart';
 
@@ -20,10 +21,10 @@ class _SearchPageState extends State<SearchPage> {
   int _currentPage = 1;
 
   static const _sortOptions = <_SortOption>[
-    _SortOption('latest', 'Latest'),
-    _SortOption('views', 'Most viewed'),
-    _SortOption('pictures', 'Most pages'),
-    _SortOption('likes', 'Most liked'),
+    _SortOption('latest', 'Latest', '最新'),
+    _SortOption('views', 'Most viewed', '最多浏览'),
+    _SortOption('pictures', 'Most pages', '最多页数'),
+    _SortOption('likes', 'Most liked', '最多点赞'),
   ];
 
   @override
@@ -36,7 +37,12 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _search({int page = 1}) async {
     final keyword = _controller.text.trim();
     if (keyword.isEmpty) {
-      setState(() => _error = 'Enter a keyword or a JM id.');
+      setState(
+        () => _error = AppStrings.of(context).t(
+          'Enter a keyword or a JM id.',
+          '请输入关键词或 JM 号。',
+        ),
+      );
       return;
     }
 
@@ -79,6 +85,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -93,11 +100,14 @@ class _SearchPageState extends State<SearchPage> {
                 controller: _controller,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _search(),
-                decoration: const InputDecoration(
-                  labelText: 'Keyword or JM id',
-                  hintText: 'e.g. 蓦然回首 or 384524',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: strings.t('Keyword or JM id', '关键词或 JM 号'),
+                  hintText: strings.t(
+                    'e.g. 蓦然回首 or 384524',
+                    '例如：蓦然回首 或 384524',
+                  ),
+                  prefixIcon: const Icon(Icons.search),
+                  border: const OutlineInputBorder(),
                 ),
               ),
             ),
@@ -111,7 +121,7 @@ class _SearchPageState extends State<SearchPage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.search),
-              label: const Text('Search'),
+              label: Text(strings.t('Search', '搜索')),
             ),
           ],
         ),
@@ -122,7 +132,7 @@ class _SearchPageState extends State<SearchPage> {
           children: [
             for (final option in _sortOptions)
               ChoiceChip(
-                label: Text(option.label),
+                label: Text(strings.t(option.label, option.labelZh)),
                 selected: _sort.value == option.value,
                 onSelected: (_) {
                   setState(() => _sort = option);
@@ -138,7 +148,7 @@ class _SearchPageState extends State<SearchPage> {
             child: ListTile(
               leading: Icon(Icons.error_outline, color: scheme.onErrorContainer),
               title: Text(
-                'Search failed',
+                strings.t('Search failed', '搜索失败'),
                 style: TextStyle(color: scheme.onErrorContainer),
               ),
               subtitle: SelectableText(
@@ -146,7 +156,7 @@ class _SearchPageState extends State<SearchPage> {
                 style: TextStyle(color: scheme.onErrorContainer),
               ),
               trailing: IconButton(
-                tooltip: 'Retry',
+                tooltip: strings.t('Retry', '重试'),
                 onPressed: _loading ? null : () => _search(page: _currentPage),
                 icon: Icon(Icons.refresh, color: scheme.onErrorContainer),
               ),
@@ -155,14 +165,19 @@ class _SearchPageState extends State<SearchPage> {
         if (_page == null && !_loading && _error == null)
           _EmptyState(
             icon: Icons.travel_explore,
-            title: 'Find something to read',
-            description:
-                'Search by keyword or JM id. Results open the reader without '
-                'downloading the chapter first.',
+            title: strings.t('Find something to read', '找点想看的'),
+            description: strings.t(
+              'Search by keyword or JM id. Results open the reader without '
+              'downloading the chapter first.',
+              '按关键词或 JM 号搜索，结果可直接进入阅读，无需先下载章节。',
+            ),
           ),
         if (_page != null) ...[
           Text(
-            '${_page!.comics.length} results · page $_currentPage/$_totalPages',
+            strings.t(
+              '${_page!.comics.length} results · page $_currentPage/$_totalPages',
+              '${_page!.comics.length} 个结果 · 第 $_currentPage/$_totalPages 页',
+            ),
             style: theme.textTheme.labelLarge?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -196,7 +211,7 @@ class _SearchPageState extends State<SearchPage> {
                         ? () => _search(page: _currentPage - 1)
                         : null,
                     icon: const Icon(Icons.chevron_left),
-                    label: const Text('Previous'),
+                    label: Text(strings.t('Previous', '上一页')),
                   ),
                   const SizedBox(width: 12),
                   Text('$_currentPage / $_totalPages'),
@@ -206,7 +221,7 @@ class _SearchPageState extends State<SearchPage> {
                         ? () => _search(page: _currentPage + 1)
                         : null,
                     icon: const Icon(Icons.chevron_right),
-                    label: const Text('Next'),
+                    label: Text(strings.t('Next', '下一页')),
                   ),
                 ],
               ),
@@ -330,8 +345,9 @@ class _EmptyState extends StatelessWidget {
 }
 
 class _SortOption {
-  const _SortOption(this.value, this.label);
+  const _SortOption(this.value, this.label, this.labelZh);
 
   final String value;
   final String label;
+  final String labelZh;
 }

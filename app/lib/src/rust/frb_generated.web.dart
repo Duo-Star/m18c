@@ -46,6 +46,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingProgressDto dco_decode_box_autoadd_reading_progress_dto(dynamic raw);
 
   @protected
+  SettingsDto dco_decode_box_autoadd_settings_dto(dynamic raw);
+
+  @protected
+  CacheSettingsDto dco_decode_cache_settings_dto(dynamic raw);
+
+  @protected
+  CacheStatsDto dco_decode_cache_stats_dto(dynamic raw);
+
+  @protected
   ChapterDto dco_decode_chapter_dto(dynamic raw);
 
   @protected
@@ -61,7 +70,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DownloadJobDto dco_decode_download_job_dto(dynamic raw);
 
   @protected
+  DownloadSettingsDto dco_decode_download_settings_dto(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  LibraryChapterDto dco_decode_library_chapter_dto(dynamic raw);
+
+  @protected
+  LibraryComicDto dco_decode_library_comic_dto(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
@@ -73,6 +91,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DownloadJobDto> dco_decode_list_download_job_dto(dynamic raw);
 
   @protected
+  List<LibraryChapterDto> dco_decode_list_library_chapter_dto(dynamic raw);
+
+  @protected
+  List<LibraryComicDto> dco_decode_list_library_comic_dto(dynamic raw);
+
+  @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
@@ -80,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SearchComicDto> dco_decode_list_search_comic_dto(dynamic raw);
+
+  @protected
+  NetworkSettingsDto dco_decode_network_settings_dto(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -105,6 +132,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SearchPageDto dco_decode_search_page_dto(dynamic raw);
 
   @protected
+  SettingsDto dco_decode_settings_dto(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
 
   @protected
@@ -112,6 +142,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_u_8(dynamic raw);
+
+  @protected
+  UiSettingsDto dco_decode_ui_settings_dto(dynamic raw);
 
   @protected
   void dco_decode_unit(dynamic raw);
@@ -144,6 +177,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SettingsDto sse_decode_box_autoadd_settings_dto(SseDeserializer deserializer);
+
+  @protected
+  CacheSettingsDto sse_decode_cache_settings_dto(SseDeserializer deserializer);
+
+  @protected
+  CacheStatsDto sse_decode_cache_stats_dto(SseDeserializer deserializer);
+
+  @protected
   ChapterDto sse_decode_chapter_dto(SseDeserializer deserializer);
 
   @protected
@@ -159,7 +201,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DownloadJobDto sse_decode_download_job_dto(SseDeserializer deserializer);
 
   @protected
+  DownloadSettingsDto sse_decode_download_settings_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  LibraryChapterDto sse_decode_library_chapter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryComicDto sse_decode_library_comic_dto(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
@@ -173,6 +228,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<LibraryChapterDto> sse_decode_list_library_chapter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryComicDto> sse_decode_list_library_comic_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
@@ -180,6 +245,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SearchComicDto> sse_decode_list_search_comic_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NetworkSettingsDto sse_decode_network_settings_dto(
     SseDeserializer deserializer,
   );
 
@@ -209,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SearchPageDto sse_decode_search_page_dto(SseDeserializer deserializer);
 
   @protected
+  SettingsDto sse_decode_settings_dto(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
@@ -216,6 +289,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
+
+  @protected
+  UiSettingsDto sse_decode_ui_settings_dto(SseDeserializer deserializer);
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
@@ -257,6 +333,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_settings_dto(
+    SettingsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cache_settings_dto(
+    CacheSettingsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cache_stats_dto(CacheStatsDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chapter_dto(ChapterDto self, SseSerializer serializer);
 
   @protected
@@ -281,7 +372,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_download_settings_dto(
+    DownloadSettingsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_chapter_dto(
+    LibraryChapterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_comic_dto(
+    LibraryComicDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -295,6 +404,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_download_job_dto(
     List<DownloadJobDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_chapter_dto(
+    List<LibraryChapterDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_comic_dto(
+    List<LibraryComicDto> self,
     SseSerializer serializer,
   );
 
@@ -313,6 +434,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_search_comic_dto(
     List<SearchComicDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_network_settings_dto(
+    NetworkSettingsDto self,
     SseSerializer serializer,
   );
 
@@ -350,6 +477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_search_page_dto(SearchPageDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_settings_dto(SettingsDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -357,6 +487,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ui_settings_dto(UiSettingsDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);

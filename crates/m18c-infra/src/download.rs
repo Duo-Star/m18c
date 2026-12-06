@@ -9,24 +9,28 @@
 //! The engine deliberately reuses [`crate::page_cache`], so a page already
 //! fetched while reading is not downloaded twice.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use crate::jm::JmClient;
-use crate::{JmError, page_cache, storage};
+use crate::{JmError, page_cache, settings, storage};
 
 const DEFAULT_ACTIVE_CHAPTERS: usize = 2;
 const DEFAULT_PAGE_WORKERS: usize = 4;
 const COMIC_MANIFEST: &str = "comic.json";
 const CHAPTER_MANIFEST: &str = "chapter.json";
+const QUEUE_FILE: &str = "downloads.json";
 const MANIFEST_VERSION: u32 = 1;
+const QUEUE_VERSION: u32 = 1;
+const MAX_HISTORY: usize = 200;
 const MAX_ERROR_CHARS: usize = 600;
 const PAUSE_POLL_INTERVAL: Duration = Duration::from_millis(120);
+const PERSIST_INTERVAL_MS: u64 = 750;
 
 static MANIFEST_LOCK: Mutex<()> = Mutex::new(());
 static MANAGER: OnceLock<DownloadManager> = OnceLock::new();
@@ -42,8 +46,17 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+        .unwrap_or(0)
+}
+
 /// Lifecycle of one chapter download.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum DownloadStatus {
     Queued,
     Running,
@@ -81,7 +94,7 @@ pub struct ChapterDownloadRequest {
 }
 
 /// Flattened job snapshot used by the bridge and CLI.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DownloadJob {
     pub id: i64,
     pub comic_id: i64,
@@ -147,6 +160,21 @@ fn manifest_version() -> u32 {
     MANIFEST_VERSION
 }
 
+/// Persisted queue snapshot (`<data_dir>/downloads.json`).
+#[derive(Debug, Serialize, Deserialize)]
+struct PersistedQueue {
+    #[serde(default = "manifest_version")]
+    version: u32,
+    #[serde(default = "default_next_id")]
+    next_id: i64,
+    #[serde(default)]
+    jobs: Vec<DownloadJob>,
+}
+
+fn default_next_id() -> i64 {
+    1
+}
+
 struct JobInner {
     info: Mutex<DownloadJob>,
     client: Arc<JmClient>,
@@ -186,8 +214,11 @@ struct ManagerInner {
     active: Mutex<usize>,
     slot_cv: Condvar,
     next_id: AtomicI64,
-    max_active: usize,
-    page_workers: usize,
+    max_active: AtomicUsize,
+    page_workers: AtomicUsize,
+    last_persist_ms: AtomicU64,
+    persist_lock: Mutex<()>,
+    restored: AtomicBool,
 }
 
 /// Download queue shared by the Flutter bridge and the CLI.
@@ -204,8 +235,11 @@ impl DownloadManager {
             active: Mutex::new(0),
             slot_cv: Condvar::new(),
             next_id: AtomicI64::new(1),
-            max_active: DEFAULT_ACTIVE_CHAPTERS,
-            page_workers: DEFAULT_PAGE_WORKERS,
+            max_active: AtomicUsize::new(DEFAULT_ACTIVE_CHAPTERS),
+            page_workers: AtomicUsize::new(DEFAULT_PAGE_WORKERS),
+            last_persist_ms: AtomicU64::new(0),
+            persist_lock: Mutex::new(()),
+            restored: AtomicBool::new(false),
         });
 
         let dispatcher = Arc::clone(&inner);
@@ -225,6 +259,129 @@ impl DownloadManager {
         MANAGER.get_or_init(Self::new)
     }
 
+    /// Apply concurrency settings at runtime.
+    pub fn configure(&self, active_chapters: u32, page_workers: u32) {
+        self.inner.max_active.store(
+            usize::try_from(active_chapters)
+                .unwrap_or(DEFAULT_ACTIVE_CHAPTERS)
+                .clamp(1, 4),
+            Ordering::SeqCst,
+        );
+        self.inner.page_workers.store(
+            usize::try_from(page_workers)
+                .unwrap_or(DEFAULT_PAGE_WORKERS)
+                .clamp(1, 8),
+            Ordering::SeqCst,
+        );
+        self.inner.slot_cv.notify_all();
+    }
+
+    /// Restore the persisted queue from `<data_dir>/downloads.json`.
+    pub fn restore(&self, client: Arc<JmClient>) -> Result<(), JmError> {
+        if self.inner.restored.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+
+        let auto_resume = settings::Settings::load()
+            .map(|settings| settings.download.auto_resume)
+            .unwrap_or(true);
+        let result = self.restore_from(&queue_path()?, client, auto_resume);
+        if result.is_err() {
+            self.inner.restored.store(false, Ordering::SeqCst);
+        }
+        result
+    }
+
+    /// Restore from an explicit queue file. Used by tests.
+    pub fn restore_from(
+        &self,
+        path: &Path,
+        client: Arc<JmClient>,
+        auto_resume: bool,
+    ) -> Result<(), JmError> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(err) => return Err(JmError::Storage(err.to_string())),
+        };
+
+        let persisted: PersistedQueue = match serde_json::from_str(&text) {
+            Ok(queue) => queue,
+            Err(err) => {
+                tracing::warn!(path = %path.display(), %err, "download queue is invalid");
+                let _ = std::fs::rename(path, path.with_extension("broken"));
+                return Ok(());
+            }
+        };
+
+        let mut seen = HashSet::new();
+        let mut next_id = persisted.next_id.max(1);
+        let mut restored = Vec::new();
+        let mut queued = Vec::new();
+
+        for mut info in persisted.jobs {
+            if info.id <= 0 || !seen.insert(info.id) {
+                continue;
+            }
+            next_id = next_id.max(info.id.saturating_add(1));
+
+            info.status = match info.status {
+                DownloadStatus::Running | DownloadStatus::Queued if auto_resume => {
+                    DownloadStatus::Queued
+                }
+                DownloadStatus::Running | DownloadStatus::Queued => DownloadStatus::Paused,
+                other => other,
+            };
+            if info.output_dir.as_os_str().is_empty()
+                && let Ok(root) =
+                    settings::Settings::load().and_then(|settings| settings.download_root())
+            {
+                info.output_dir = root
+                    .join(info.comic_id.to_string())
+                    .join(info.chapter_id.to_string());
+            }
+
+            let should_queue = info.status == DownloadStatus::Queued;
+            let paused = info.status == DownloadStatus::Paused;
+            let id = info.id;
+            restored.push(Arc::new(JobInner {
+                info: Mutex::new(info),
+                client: Arc::clone(&client),
+                paused: AtomicBool::new(paused),
+                removed: AtomicBool::new(false),
+                started: AtomicBool::new(false),
+            }));
+            if should_queue {
+                queued.push(id);
+            }
+        }
+
+        {
+            let mut jobs = lock(&self.inner.jobs);
+            jobs.extend(restored);
+            jobs.sort_by_key(|job| job.snapshot().id);
+        }
+        self.inner.next_id.store(next_id, Ordering::SeqCst);
+        if !queued.is_empty() {
+            let mut queue = lock(&self.inner.queue);
+            queue.extend(queued);
+            self.inner.queue_cv.notify_all();
+        }
+
+        persist_state(&self.inner);
+        Ok(())
+    }
+
+    /// Write the current queue snapshot to `<data_dir>/downloads.json`.
+    fn persist_state(&self) {
+        persist_state(&self.inner);
+    }
+
+    /// Write to an explicit path. Used by tests.
+    pub fn persist_to(&self, path: &Path) -> Result<(), JmError> {
+        persist_to(&self.inner, path)
+    }
+
     /// Queue one chapter. Returns the existing job id when the same chapter is
     /// already queued or downloaded.
     pub fn enqueue(
@@ -234,7 +391,13 @@ impl DownloadManager {
         root: Option<PathBuf>,
     ) -> Result<i64, JmError> {
         if let Some(existing) = self.find_by_chapter(request.comic_id, request.chapter_id) {
-            return Ok(existing.snapshot().id);
+            let snapshot = existing.snapshot();
+            if snapshot.status != DownloadStatus::Completed || snapshot.output_dir.exists() {
+                return Ok(snapshot.id);
+            }
+            // The completed directory disappeared (for example it was deleted
+            // outside the app); drop the stale entry and enqueue again.
+            self.remove(snapshot.id);
         }
 
         let root = match root {
@@ -274,6 +437,7 @@ impl DownloadManager {
         lock(&self.inner.jobs).push(Arc::clone(&job));
         lock(&self.inner.queue).push_back(id);
         self.inner.queue_cv.notify_one();
+        self.persist_state();
         Ok(id)
     }
 
@@ -306,6 +470,7 @@ impl DownloadManager {
             lock(&self.inner.queue).retain(|queued| *queued != id);
         }
         job.update(|info| info.status = DownloadStatus::Paused);
+        self.persist_state();
         true
     }
 
@@ -341,6 +506,7 @@ impl DownloadManager {
                 job.paused.store(false, Ordering::SeqCst);
             }
         }
+        self.persist_state();
         true
     }
 
@@ -363,6 +529,7 @@ impl DownloadManager {
         // is cleaned too. A still-running worker repeats this cleanup after it
         // notices the removal, which also covers files written in-flight.
         cleanup_removed(&job);
+        self.persist_state();
         true
     }
 
@@ -384,9 +551,73 @@ impl DownloadManager {
     }
 }
 
-/// Default download root (`<data>/downloads`).
+/// Default download root (settings override, else `<data>/downloads`).
 pub fn downloads_root() -> Result<PathBuf, JmError> {
-    Ok(storage::paths()?.data_dir.join("downloads"))
+    settings::Settings::load()?.download_root()
+}
+
+fn queue_path() -> Result<PathBuf, JmError> {
+    Ok(storage::paths()?.data_dir.join(QUEUE_FILE))
+}
+
+fn persist_state(inner: &ManagerInner) {
+    let _guard = lock(&inner.persist_lock);
+    inner.last_persist_ms.store(now_millis(), Ordering::SeqCst);
+    let Ok(path) = queue_path() else {
+        return;
+    };
+    if let Err(err) = persist_to(inner, &path) {
+        tracing::warn!(%err, "download queue persistence failed");
+    }
+}
+
+fn maybe_persist(inner: &ManagerInner) {
+    let now = now_millis();
+    let last = inner.last_persist_ms.load(Ordering::SeqCst);
+    if now.saturating_sub(last) < PERSIST_INTERVAL_MS {
+        return;
+    }
+    persist_state(inner);
+}
+
+fn persist_to(inner: &ManagerInner, path: &Path) -> Result<(), JmError> {
+    let (next_id, jobs) = {
+        let mut jobs = lock(&inner.jobs);
+        prune_history(&mut jobs);
+        (
+            inner.next_id.load(Ordering::SeqCst),
+            jobs.iter().map(|job| job.snapshot()).collect::<Vec<_>>(),
+        )
+    };
+    let mut jobs = jobs;
+    jobs.sort_by_key(|job| job.id);
+    let queue = PersistedQueue {
+        version: QUEUE_VERSION,
+        next_id,
+        jobs,
+    };
+    let bytes = serde_json::to_vec_pretty(&queue)
+        .map_err(|err| JmError::Storage(format!("cannot encode download queue: {err}")))?;
+    storage::write_atomic(path, &bytes)
+}
+
+fn prune_history(jobs: &mut Vec<Arc<JobInner>>) {
+    let terminal = jobs
+        .iter()
+        .filter(|job| job.snapshot().status.is_terminal())
+        .count();
+    if terminal <= MAX_HISTORY {
+        return;
+    }
+    let mut remove = terminal - MAX_HISTORY;
+    jobs.retain(|job| {
+        if remove > 0 && job.snapshot().status.is_terminal() {
+            remove -= 1;
+            false
+        } else {
+            true
+        }
+    });
 }
 
 fn dispatch(inner: Arc<ManagerInner>) {
@@ -428,11 +659,12 @@ fn dispatch(inner: Arc<ManagerInner>) {
             inner: Arc::clone(&inner),
         };
         let job_for_worker = Arc::clone(&job);
-        let page_workers = inner.page_workers;
+        let page_workers = inner.page_workers.load(Ordering::SeqCst);
+        let inner_for_worker = Arc::clone(&inner);
         let spawn = std::thread::Builder::new()
             .name(format!("m18c-download-{id}"))
             .spawn(move || {
-                run_job(&job_for_worker, page_workers);
+                run_job(&inner_for_worker, &job_for_worker, page_workers);
                 drop(slot);
             });
         if let Err(err) = spawn {
@@ -440,6 +672,7 @@ fn dispatch(inner: Arc<ManagerInner>) {
                 info.status = DownloadStatus::Failed;
                 info.error = truncate_error(&format!("failed to start worker: {err}"));
             });
+            persist_state(&inner);
         }
     }
 }
@@ -457,8 +690,9 @@ impl Drop for SlotGuard {
 }
 
 fn acquire_slot(inner: &ManagerInner) {
+    let max_active = inner.max_active.load(Ordering::SeqCst);
     let mut active = lock(&inner.active);
-    while *active >= inner.max_active {
+    while *active >= max_active {
         active = inner
             .slot_cv
             .wait(active)
@@ -479,7 +713,7 @@ fn wait_if_paused(job: &JobInner) -> bool {
     }
 }
 
-fn run_job(job: &JobInner, page_workers: usize) {
+fn run_job(inner: &Arc<ManagerInner>, job: &JobInner, page_workers: usize) {
     if job.is_removed() {
         cleanup_removed(job);
         return;
@@ -491,6 +725,7 @@ fn run_job(job: &JobInner, page_workers: usize) {
         return;
     }
     job.update(|info| info.status = DownloadStatus::Running);
+    persist_state(inner);
 
     let chapter = match job.client.get_chapter(request.chapter_id) {
         Ok(chapter) => chapter,
@@ -501,6 +736,7 @@ fn run_job(job: &JobInner, page_workers: usize) {
                     info.status = DownloadStatus::Failed;
                     info.error = message;
                 });
+                persist_state(inner);
             }
             return;
         }
@@ -518,6 +754,7 @@ fn run_job(job: &JobInner, page_workers: usize) {
             info.status = DownloadStatus::Failed;
             info.error = truncate_error(&format!("cannot create directory: {err}"));
         });
+        persist_state(inner);
         return;
     }
 
@@ -534,8 +771,10 @@ fn run_job(job: &JobInner, page_workers: usize) {
         cleanup_removed(job);
         return;
     }
+    persist_state(inner);
     if completed {
         finish(job, initial_record.as_ref().err().map(ToString::to_string));
+        persist_state(inner);
         return;
     }
 
@@ -566,9 +805,12 @@ fn run_job(job: &JobInner, page_workers: usize) {
                                 .map_err(|err| JmError::Storage(err.to_string()))
                                 .and_then(|bytes| storage::write_atomic(&destination, &bytes));
                             match result {
-                                Ok(()) => job.update(|info| {
-                                    info.downloaded = info.downloaded.saturating_add(1);
-                                }),
+                                Ok(()) => {
+                                    job.update(|info| {
+                                        info.downloaded = info.downloaded.saturating_add(1);
+                                    });
+                                    maybe_persist(inner);
+                                }
                                 Err(err) => {
                                     lock(&failures).push(format!("page {}: {err}", index + 1));
                                 }
@@ -608,6 +850,7 @@ fn run_job(job: &JobInner, page_workers: usize) {
             Some(failure_message(&failed, downloaded, total))
         },
     );
+    persist_state(inner);
 }
 
 fn finish(job: &JobInner, error: Option<String>) {
@@ -940,6 +1183,54 @@ mod tests {
         assert!(manager.get(1).is_none());
         assert!(!chapter_dir.exists());
         assert!(!root.join("7").join(COMIC_MANIFEST).exists());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn queue_round_trip_restores_running_as_paused() {
+        let root = temp_dir("queue-roundtrip");
+        let path = root.join("downloads.json");
+        let client = Arc::new(JmClient::new().unwrap());
+        let info = DownloadJob {
+            id: 5,
+            comic_id: 7,
+            comic_name: "Comic".to_owned(),
+            cover_url: "cover".to_owned(),
+            chapter_id: 8,
+            chapter_title: "Chapter".to_owned(),
+            downloaded: 4,
+            total: 10,
+            status: DownloadStatus::Running,
+            error: String::new(),
+            output_dir: root.join("7").join("8"),
+            created_at: 1,
+            updated_at: 2,
+        };
+        let manager = DownloadManager::new();
+        {
+            let job = Arc::new(JobInner {
+                info: Mutex::new(info),
+                client: Arc::clone(&client),
+                paused: AtomicBool::new(false),
+                removed: AtomicBool::new(false),
+                started: AtomicBool::new(false),
+            });
+            lock(&manager.inner.jobs).push(job);
+            manager.inner.next_id.store(6, Ordering::SeqCst);
+        }
+        manager.persist_to(&path).unwrap();
+
+        let restored = DownloadManager::new();
+        restored.restore_from(&path, client, false).unwrap();
+        let jobs = restored.list();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].id, 5);
+        assert_eq!(jobs[0].status, DownloadStatus::Paused);
+        assert_eq!(jobs[0].downloaded, 4);
+        assert_eq!(jobs[0].total, 10);
+        assert!(lock(&restored.inner.queue).is_empty());
+        assert_eq!(restored.inner.next_id.load(Ordering::SeqCst), 6);
 
         let _ = std::fs::remove_dir_all(root);
     }

@@ -1,6 +1,6 @@
 //! Public bridge API consumed by Flutter through `flutter_rust_bridge`.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -112,14 +112,164 @@ pub struct DownloadEventDto {
     pub revision: u32,
 }
 
-static CLIENT: OnceLock<Result<Arc<JmClient>, String>> = OnceLock::new();
+/// UI settings shared with Flutter.
+#[derive(Debug, Clone)]
+pub struct UiSettingsDto {
+    pub theme_mode: String,
+    pub color_mode: String,
+    pub seed_color: String,
+    pub language: String,
+}
 
-fn client() -> anyhow::Result<&'static Arc<JmClient>> {
-    let client =
-        CLIENT.get_or_init(|| JmClient::new().map(Arc::new).map_err(|err| err.to_string()));
-    client
-        .as_ref()
-        .map_err(|err| anyhow::anyhow!("failed to initialize jm client: {err}"))
+/// Network settings shared with Flutter.
+#[derive(Debug, Clone)]
+pub struct NetworkSettingsDto {
+    pub proxy_mode: String,
+    pub proxy_url: String,
+    pub mirror_mode: String,
+    pub mirrors: Vec<String>,
+    pub timeout_secs: u32,
+}
+
+/// Download settings shared with Flutter.
+#[derive(Debug, Clone)]
+pub struct DownloadSettingsDto {
+    pub root: String,
+    pub active_chapters: u32,
+    pub page_workers: u32,
+    pub auto_resume: bool,
+}
+
+/// Cache settings shared with Flutter.
+#[derive(Debug, Clone)]
+pub struct CacheSettingsDto {
+    pub page_cache_max_mb: u32,
+}
+
+/// Full settings document.
+#[derive(Debug, Clone)]
+pub struct SettingsDto {
+    pub ui: UiSettingsDto,
+    pub network: NetworkSettingsDto,
+    pub download: DownloadSettingsDto,
+    pub cache: CacheSettingsDto,
+}
+
+/// Page cache usage.
+#[derive(Debug, Clone, Copy)]
+pub struct CacheStatsDto {
+    pub files: u64,
+    pub bytes: u64,
+}
+
+/// One downloaded chapter in the local library.
+#[derive(Debug, Clone)]
+pub struct LibraryChapterDto {
+    pub chapter_id: i64,
+    pub title: String,
+    pub pages: u32,
+    pub downloaded: u32,
+    pub completed: bool,
+    pub updated_at: u64,
+    pub path: String,
+}
+
+/// One downloaded comic in the local library.
+#[derive(Debug, Clone)]
+pub struct LibraryComicDto {
+    pub comic_id: i64,
+    pub name: String,
+    pub cover_url: String,
+    pub chapters: Vec<LibraryChapterDto>,
+    pub pages: u32,
+    pub downloaded_pages: u32,
+    pub bytes: u64,
+    pub updated_at: u64,
+    pub path: String,
+}
+
+impl From<&m18c_infra::settings::Settings> for SettingsDto {
+    fn from(settings: &m18c_infra::settings::Settings) -> Self {
+        Self {
+            ui: UiSettingsDto {
+                theme_mode: settings.ui.theme_mode.clone(),
+                color_mode: settings.ui.color_mode.clone(),
+                seed_color: settings.ui.seed_color.clone(),
+                language: settings.ui.language.clone(),
+            },
+            network: NetworkSettingsDto {
+                proxy_mode: settings.network.proxy_mode.clone(),
+                proxy_url: settings.network.proxy_url.clone(),
+                mirror_mode: settings.network.mirror_mode.clone(),
+                mirrors: settings.network.mirrors.clone(),
+                timeout_secs: settings.network.timeout_secs,
+            },
+            download: DownloadSettingsDto {
+                root: settings.download.root.clone(),
+                active_chapters: settings.download.active_chapters,
+                page_workers: settings.download.page_workers,
+                auto_resume: settings.download.auto_resume,
+            },
+            cache: CacheSettingsDto {
+                page_cache_max_mb: settings.cache.page_cache_max_mb,
+            },
+        }
+    }
+}
+
+fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
+    m18c_infra::settings::Settings {
+        version: 1,
+        ui: m18c_infra::settings::UiSettings {
+            theme_mode: dto.ui.theme_mode,
+            color_mode: dto.ui.color_mode,
+            seed_color: dto.ui.seed_color,
+            language: dto.ui.language,
+        },
+        network: m18c_infra::settings::NetworkSettings {
+            proxy_mode: dto.network.proxy_mode,
+            proxy_url: dto.network.proxy_url,
+            mirror_mode: dto.network.mirror_mode,
+            mirrors: dto.network.mirrors,
+            timeout_secs: dto.network.timeout_secs,
+        },
+        download: m18c_infra::settings::DownloadSettings {
+            root: dto.download.root,
+            active_chapters: dto.download.active_chapters,
+            page_workers: dto.download.page_workers,
+            auto_resume: dto.download.auto_resume,
+        },
+        cache: m18c_infra::settings::CacheSettings {
+            page_cache_max_mb: dto.cache.page_cache_max_mb,
+        },
+    }
+}
+
+static CLIENT: OnceLock<Mutex<Option<Arc<JmClient>>>> = OnceLock::new();
+
+fn client_cell() -> &'static Mutex<Option<Arc<JmClient>>> {
+    CLIENT.get_or_init(|| Mutex::new(None))
+}
+
+fn build_client() -> anyhow::Result<Arc<JmClient>> {
+    let settings = m18c_infra::settings::Settings::load()?;
+    build_client_with(&settings)
+}
+
+fn build_client_with(settings: &m18c_infra::settings::Settings) -> anyhow::Result<Arc<JmClient>> {
+    Ok(Arc::new(JmClient::new_with_config(
+        settings.client_config(),
+    )?))
+}
+
+fn client() -> anyhow::Result<Arc<JmClient>> {
+    let mut guard = client_cell().lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(client) = guard.as_ref() {
+        return Ok(Arc::clone(client));
+    }
+    let client = build_client()?;
+    *guard = Some(Arc::clone(&client));
+    Ok(client)
 }
 
 /// Returns the shared Rust version string.
@@ -208,6 +358,63 @@ pub fn init_storage(data_dir: String, cache_dir: String) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Load settings, apply cache limits, restore the download queue and warm the
+/// shared HTTP client. Call after [`init_storage`].
+pub fn initialize_app() -> anyhow::Result<()> {
+    let settings = m18c_infra::settings::Settings::load()?;
+    m18c_infra::page_cache::set_limit_mb(settings.cache.page_cache_max_mb);
+    let manager = DownloadManager::global();
+    manager.configure(
+        settings.download.active_chapters,
+        settings.download.page_workers,
+    );
+    manager.restore(client()?)?;
+    Ok(())
+}
+
+/// Current persisted settings.
+pub fn load_settings() -> anyhow::Result<SettingsDto> {
+    let settings = m18c_infra::settings::Settings::load()?;
+    Ok(SettingsDto::from(&settings))
+}
+
+/// Save settings and apply the parts that can change at runtime.
+pub fn save_settings(settings: SettingsDto) -> anyhow::Result<()> {
+    let mut settings = settings_from_dto(settings);
+    settings.normalize();
+
+    // Build first so an invalid proxy URL is rejected before we persist it.
+    let client = build_client_with(&settings)?;
+    settings.save()?;
+    DownloadManager::global().configure(
+        settings.download.active_chapters,
+        settings.download.page_workers,
+    );
+    let mut guard = client_cell().lock().unwrap_or_else(PoisonError::into_inner);
+    *guard = Some(client);
+    Ok(())
+}
+
+/// Resolved download root (settings override or the default).
+pub fn get_download_root() -> anyhow::Result<String> {
+    let settings = m18c_infra::settings::Settings::load()?;
+    Ok(settings.download_root()?.to_string_lossy().to_string())
+}
+
+/// Current page cache usage.
+pub fn get_cache_stats() -> anyhow::Result<CacheStatsDto> {
+    let stats = m18c_infra::page_cache::stats()?;
+    Ok(CacheStatsDto {
+        files: stats.files,
+        bytes: stats.bytes,
+    })
+}
+
+/// Clear cached reader pages and return the freed number of bytes.
+pub fn clear_page_cache() -> anyhow::Result<u64> {
+    Ok(m18c_infra::page_cache::clear()?)
+}
+
 /// Return a cached display page path, fetching/unscrambling if needed.
 pub fn get_page_path(chapter_id: i64, filename: String) -> anyhow::Result<String> {
     let path = m18c_infra::page_cache::get_page_path(client()?.as_ref(), chapter_id, &filename)?;
@@ -275,6 +482,69 @@ pub fn get_chapter(id: i64) -> anyhow::Result<ReaderChapterDto> {
     })
 }
 
+/// Chapter metadata for reading: prefer the downloaded manifest, then online.
+pub fn get_chapter_for_reading(comic_id: i64, chapter_id: i64) -> anyhow::Result<ReaderChapterDto> {
+    if let Some(local) = m18c_infra::library::local_chapter(comic_id, chapter_id) {
+        return Ok(ReaderChapterDto {
+            id: local.chapter_id,
+            title: local.title,
+            images: local.images,
+        });
+    }
+
+    let chapter = client()?.get_chapter(chapter_id)?;
+    Ok(ReaderChapterDto {
+        id: chapter.id.get(),
+        title: chapter.title,
+        images: chapter.images,
+    })
+}
+
+/// Return a downloaded page path when the chapter is available locally.
+#[must_use]
+pub fn get_local_page_path(
+    comic_id: i64,
+    chapter_id: i64,
+    index: u32,
+    filename: String,
+) -> Option<String> {
+    let index = usize::try_from(index).ok()?;
+    m18c_infra::library::local_page_path(comic_id, chapter_id, index, &filename)
+        .map(|path| path.to_string_lossy().to_string())
+}
+
+/// Scan the configured download root for downloaded comics.
+pub fn scan_library() -> anyhow::Result<Vec<LibraryComicDto>> {
+    let comics = m18c_infra::library::scan_library()?;
+    Ok(comics.into_iter().map(library_comic_dto).collect())
+}
+
+fn library_comic_dto(comic: m18c_infra::library::LibraryComic) -> LibraryComicDto {
+    LibraryComicDto {
+        comic_id: comic.comic_id,
+        name: comic.name,
+        cover_url: comic.cover_url,
+        pages: comic.pages,
+        downloaded_pages: comic.downloaded_pages,
+        bytes: comic.bytes,
+        updated_at: comic.updated_at,
+        path: comic.path.to_string_lossy().to_string(),
+        chapters: comic
+            .chapters
+            .into_iter()
+            .map(|chapter| LibraryChapterDto {
+                chapter_id: chapter.chapter_id,
+                title: chapter.title,
+                pages: chapter.pages,
+                downloaded: chapter.downloaded,
+                completed: chapter.completed,
+                updated_at: chapter.updated_at,
+                path: chapter.path.to_string_lossy().to_string(),
+            })
+            .collect(),
+    }
+}
+
 /// Fetch and un-scramble one page, ready for `Image.memory`.
 pub fn get_page(chapter_id: i64, filename: String) -> anyhow::Result<PageImageDto> {
     let page = client()?.get_page(chapter_id, &filename)?;
@@ -300,13 +570,13 @@ pub fn enqueue_chapter_download(
         chapter_id,
         chapter_title,
     };
-    let id = DownloadManager::global().enqueue(Arc::clone(client()?), request, None)?;
+    let id = DownloadManager::global().enqueue(client()?, request, None)?;
     Ok(id)
 }
 
 /// Queue every chapter of a comic, or just the ids in `chapter_ids`.
 pub fn enqueue_comic_download(comic_id: i64, chapter_ids: Vec<i64>) -> anyhow::Result<Vec<i64>> {
-    let client = Arc::clone(client()?);
+    let client = client()?;
     let comic = client.get_comic(comic_id)?;
     let manager = DownloadManager::global();
     let mut jobs = Vec::new();

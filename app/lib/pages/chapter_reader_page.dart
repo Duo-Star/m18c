@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/page_scrubber.dart';
 
@@ -66,7 +67,10 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       _error = null;
     });
     try {
-      final chapter = await getChapter(id: widget.chapterId);
+      final chapter = await getChapterForReading(
+        comicId: widget.comicId,
+        chapterId: widget.chapterId,
+      );
       final progress = await getReadingProgress(chapterId: widget.chapterId);
       if (!mounted) return;
 
@@ -103,13 +107,23 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
 
   Future<String> _pagePath(int index) {
     return _pageCache.putIfAbsent(index, () async {
+      final chapter = _chapter!;
+      final filename = chapter.images[index];
+      final local = await getLocalPagePath(
+        comicId: widget.comicId,
+        chapterId: widget.chapterId,
+        index: index,
+        filename: filename,
+      );
+      if (local != null) return local;
+
       final requestId = _nextRequestId++;
       _requestIds[index] = requestId;
       try {
         final path = await getPagePathCancellable(
           requestId: requestId,
           chapterId: widget.chapterId,
-          filename: _chapter!.images[index],
+          filename: filename,
         );
         if (path == null) throw const _PageCancelled();
         return path;
@@ -238,7 +252,10 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.chapterTitle ?? _chapter?.title ?? 'Chapter';
+    final strings = AppStrings.of(context);
+    final title = widget.chapterTitle ??
+        _chapter?.title ??
+        strings.t('Chapter', '章节');
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -259,7 +276,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: 'Back',
+                        tooltip: strings.t('Back', '返回'),
                         onPressed: () => Navigator.of(context).pop(),
                         icon: const Icon(Icons.arrow_back, color: Colors.white),
                       ),
@@ -361,13 +378,17 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
               const Icon(Icons.broken_image_outlined,
                   color: Colors.white54, size: 48),
               const SizedBox(height: 12),
-              const Text(
-                'Failed to load chapter',
-                style: TextStyle(color: Colors.white),
+              Text(
+                AppStrings.of(context).t(
+                  'Failed to load chapter',
+                  '加载章节失败',
+                ),
+                style: const TextStyle(color: Colors.white),
               ),
               const SizedBox(height: 8),
               SelectableText(
-                _error ?? 'unknown error',
+                _error ??
+                    AppStrings.of(context).t('unknown error', '未知错误'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white54, fontSize: 12),
               ),
@@ -375,7 +396,9 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
               FilledButton.icon(
                 onPressed: _loadChapter,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
+                label: Text(
+                  AppStrings.of(context).t('Retry', '重试'),
+                ),
               ),
             ],
           ),
@@ -452,14 +475,19 @@ class _ReaderPage extends StatelessWidget {
                 const Icon(Icons.broken_image_outlined,
                     color: Colors.white54, size: 40),
                 const SizedBox(height: 12),
-                const Text(
-                  'Page failed to load',
-                  style: TextStyle(color: Colors.white70),
+                Text(
+                  AppStrings.of(context).t(
+                    'Page failed to load',
+                    '页面加载失败',
+                  ),
+                  style: const TextStyle(color: Colors.white70),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: onRetry,
-                  child: const Text('Retry'),
+                  child: Text(
+                    AppStrings.of(context).t('Retry', '重试'),
+                  ),
                 ),
               ],
             ),

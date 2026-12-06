@@ -23,6 +23,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 tokio-util = { version = "0.7", features = ["rt"] }
+toml.workspace = true
 
 [lints]
 workspace = true

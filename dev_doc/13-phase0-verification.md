@@ -183,6 +183,9 @@ flutter test integration_test/network_test.dart -d linux
 | Android 真机阅读器 | ✅ 翻页/预取/工具栏 |
 | Android 真机下载页 | ✅ 队列/进度/暂停/继续/删除，137/137 |
 | CLI 下载与断点 | ✅ 384524 中断后续传完成 137/137 |
+| Linux 设置/库存集成测试 | ✅ 设置页、中英切换、库存、离线阅读 |
+| 设置持久化 | ✅ `settings.toml` 实际写入并重载 |
+| 下载队列持久化 | ✅ Rust 单测覆盖保存/恢复/running→paused |
 | CLI `login` | ✅ 一次成功（账号信息仅本地） |
 | `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 

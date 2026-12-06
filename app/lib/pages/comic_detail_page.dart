@@ -1,5 +1,6 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
 
@@ -58,17 +59,28 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         chapterIds: Int64List(0),
       );
       if (!mounted) return;
+      final strings = AppStrings.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Queued ${ids.length} chapter(s). Open Downloads to track progress.',
+            strings.t(
+              'Queued ${ids.length} chapter(s). Open Downloads to track progress.',
+              '已加入 ${ids.length} 个章节，可在下载页查看进度。',
+            ),
           ),
         ),
       );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not queue download: $error')),
+        SnackBar(
+          content: Text(
+            AppStrings.of(context).t(
+              'Could not queue download: $error',
+              '加入下载失败：$error',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _queueing = false);
@@ -86,30 +98,47 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Queued ${chapter.title}.')),
+        SnackBar(
+          content: Text(
+            AppStrings.of(context).t(
+              'Queued ${chapter.title}.',
+              '已加入下载：${chapter.title}。',
+            ),
+          ),
+        ),
       );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not queue chapter: $error')),
+        SnackBar(
+          content: Text(
+            AppStrings.of(context).t(
+              'Could not queue chapter: $error',
+              '加入章节下载失败：$error',
+            ),
+          ),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = _comic?.name ?? widget.initialName ?? 'Comic ${widget.comicId}';
+    final strings = AppStrings.of(context);
+    final title = _comic?.name ??
+        widget.initialName ??
+        strings.t('Comic ${widget.comicId}', '漫画 ${widget.comicId}');
     return Scaffold(
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: strings.t('Refresh', '刷新'),
             onPressed: _loading ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
-            tooltip: 'Download all chapters',
+            tooltip: strings.t('Download all chapters', '下载全部章节'),
             onPressed: _comic == null || _queueing ? null : _downloadAll,
             icon: _queueing
                 ? const SizedBox(
@@ -126,6 +155,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   }
 
   Widget _buildBody(BuildContext context) {
+    final strings = AppStrings.of(context);
     if (_loading && _comic == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -145,14 +175,14 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                   children: [
                     const Icon(Icons.error_outline, size: 40),
                     const SizedBox(height: 12),
-                    const Text('Failed to load comic'),
+                    Text(strings.t('Failed to load comic', '加载漫画失败')),
                     const SizedBox(height: 8),
                     SelectableText(_error!, textAlign: TextAlign.center),
                     const SizedBox(height: 16),
                     FilledButton.icon(
                       onPressed: _load,
                       icon: const Icon(Icons.refresh),
-                      label: const Text('Retry'),
+                      label: Text(strings.t('Retry', '重试')),
                     ),
                   ],
                 ),
@@ -172,7 +202,13 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
           _Header(comic: comic),
           const SizedBox(height: 16),
           if (comic.description.trim().isNotEmpty) ...[
-            _SectionTitle(title: 'Description', trailing: '${comic.tags.length} tags'),
+            _SectionTitle(
+              title: strings.t('Description', '简介'),
+              trailing: strings.t(
+                '${comic.tags.length} tags',
+                '${comic.tags.length} 个标签',
+              ),
+            ),
             const SizedBox(height: 8),
             Card(
               child: Padding(
@@ -186,15 +222,20 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
             const SizedBox(height: 16),
           ],
           _SectionTitle(
-            title: 'Chapters',
+            title: strings.t('Chapters', '章节'),
             trailing: '${comic.chapters.length}',
           ),
           const SizedBox(height: 8),
           if (comic.chapters.isEmpty)
-            const Card(
+            Card(
               child: ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('No chapters returned by the API'),
+                leading: const Icon(Icons.info_outline),
+                title: Text(
+                  strings.t(
+                    'No chapters returned by the API',
+                    '接口没有返回章节',
+                  ),
+                ),
               ),
             )
           else
@@ -210,12 +251,17 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: Text('chapter id ${chapter.id}'),
+                  subtitle: Text(
+                    strings.t(
+                      'chapter id ${chapter.id}',
+                      '章节 ID ${chapter.id}',
+                    ),
+                  ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        tooltip: 'Download chapter',
+                        tooltip: strings.t('Download chapter', '下载章节'),
                         onPressed: () => _downloadChapter(comic, chapter),
                         icon: const Icon(Icons.download_outlined, size: 20),
                       ),
@@ -250,6 +296,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
 
@@ -301,7 +348,10 @@ class _Header extends StatelessWidget {
             Icon(Icons.menu_book_outlined, size: 18, color: scheme.onSurfaceVariant),
             const SizedBox(width: 6),
             Text(
-              '${comic.chapters.length} ${comic.chapters.length == 1 ? 'chapter' : 'chapters'}',
+              strings.t(
+                '${comic.chapters.length} ${comic.chapters.length == 1 ? 'chapter' : 'chapters'}',
+                '${comic.chapters.length} 章',
+              ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),

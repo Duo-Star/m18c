@@ -13,19 +13,22 @@
 - 阅读器分页、预取、取消令牌、拖动预览、页码 Scrubber
 - 登录接口（后端 + CLI，单次真机验证）
 - CLI：搜索、详情、章节列表、单页下载、漫画/章节下载（含断点）
-- 下载引擎 v1：队列、并发、暂停/继续/删除、`comic.json` / `chapter.json`、事件流
-- Flutter Downloads 页与详情页下载入口
+- 下载引擎：队列、并发、暂停/继续/删除、事件流、元数据
+- 下载队列持久化与启动恢复
+- 本地库存扫描与本地优先阅读
+- 设置页：主题、颜色、语言、网络、下载、缓存
+- `settings.toml` 持久化，网络设置重建 HTTP 客户端
 - Android 真机验证（vivo V2465A / Android 15）
+- Linux 桌面集成测试：设置页、中英切换、库存、离线阅读
 
 未完成：
 
-- 下载队列持久化与启动恢复
 - 自动重试/退避、速度统计、Ctrl-C 优雅退出
-- 本地库存扫描、本地阅读
-- Flutter 登录页、收藏夹、每周必看
 - CBZ / PDF 导出
-- 设置页（线路、代理、目录、格式）
+- Flutter 登录页、收藏夹、每周必看
+- 设置导入/导出、阅读器设置
 - 阅读历史、书签、章节切换
+- Android 上动态取色与设置页的最终真机验收
 
 ## 2. 目录速览
 
@@ -34,13 +37,17 @@ m18c/
 ├── crates/
 │   ├── m18c-domain/     纯类型（ID、搜索、漫画、章节、用户）
 │   ├── m18c-core/       端口（Clock/EventSink），状态机待完善
-│   ├── m18c-infra/      crypto、jm、page_cache、reading、storage、download
-│   ├── m18c-app/        共享应用服务（目前很薄）
+│   ├── m18c-infra/      crypto、jm、page_cache、reading、storage、
+│   │                    download、settings、library
+│   ├── m18c-app/        共享应用服务
 │   ├── m18c-bridge/     FRB API（cdylib）
 │   ├── m18c-cli/        CLI
 │   └── m18c-xtask/      分层检查
 ├── app/                 Flutter 应用
-│   ├── lib/pages/       search、comic_detail、chapter_reader、downloads
+│   ├── lib/pages/       search、comic_detail、chapter_reader、
+│   │                    downloads、library、settings
+│   ├── lib/settings/    SettingsController、copyWith 扩展
+│   ├── lib/l10n/        AppStrings（中/英）
 │   ├── lib/widgets/     page_scrubber
 │   └── lib/src/rust/    FRB 生成代码
 └── dev_doc/
@@ -70,7 +77,9 @@ cd app
 flutter analyze
 flutter test
 flutter run -d linux
+flutter build linux --debug
 flutter build apk --debug --target-platform android-arm64
+DISPLAY=:2 flutter test integration_test/settings_library_test.dart -d linux
 flutter test integration_test/bridge_test.dart -d linux
 flutter test integration_test/network_test.dart -d linux
 ```
@@ -93,74 +102,107 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 
 ## 4. 关键实现点
 
-- `JmClient` 自带 Tokio runtime，FRB 同步调用在 worker 线程执行；bridge 侧用 `Arc<JmClient>` 共享登录 Cookie。
+### 基础设施
+
+- `JmClient` 自带 Tokio runtime；bridge 用 `Mutex<Option<Arc<JmClient>>>` 共享客户端。
+- 网络设置保存后重建客户端，新请求生效；正在下载的任务继续使用旧客户端。
 - 多线路回退：`DEFAULT_MIRRORS`，成功线路缓存。
 - 图片：下载 → WebP 解码 → 纵向拼块 → JPEG → 磁盘缓存。
 - 阅读：`PageScrubber` 拖动预览，120ms 节流预取目标页。
-- 取消：`getPagePathCancellable(requestId, ...)` + `cancelPageLoad`；
-  Rust 用 `CancellationToken` + `tokio::select!` 真正中止请求。
-- 进度：`reading.json`（data 目录），按 chapter_id 记录。
+- 取消：`CancellationToken` + `tokio::select!`，预取消集合处理竞态。
+- 进度：`reading.json`，按 chapter_id 记录。
 - 存储根：Flutter `path_provider` 获取，`initStorage()` 注入 Rust。
-- 阅读解码宽度：`ResizeImage(width = 屏幕物理宽度 × 1.5)`。
 
-### 下载引擎 v1
+### 设置
 
 ```text
-m18c-infra/src/download.rs
-  DownloadManager::global()
-  enqueue(client, request, root)
-  pause / resume / remove / list / get
-  dispatch -> 最多 2 个活动章节
-  run_job -> 每章最多 4 个页面 worker
-  page_cache::get_page_path -> 已存在页跳过
+<data_dir>/settings.toml
 ```
 
-- 目录：`<downloads_root>/<comic_id>/<chapter_id>/0001.jpg`
-- `downloads_root` 默认 `<data_dir>/downloads`；CLI 可用 `--out` 覆盖
-- 漫画元数据：`<comic_id>/comic.json`
-- 章节元数据：`<chapter_id>/chapter.json`（图片原名、页数、已下载、完成）
-- 两处元数据都用 `storage::write_atomic` 原子写
-- 同一漫画/章节重复入队会返回已有 job id
-- 删除会清理章节目录并从 `comic.json` 移除条目
-- bridge：`enqueueChapterDownload` / `enqueueComicDownload` / `listDownloads` /
-  `pauseDownload` / `resumeDownload` / `removeDownload` / `downloadEvents`
-- Flutter：Downloads 页通过 `downloadEvents()` 订阅快照，详情页可下载全部或单章
+- 原子写；缺失字段用默认值；非法值夹紧。
+- 进程内缓存，`Settings::load()` 不会每页读文件。
+- 损坏文件重命名为 `settings.broken` 后回退默认值。
+- schema：
+  - `[ui]` theme_mode / color_mode / seed_color / language
+  - `[network]` proxy_mode / proxy_url / mirror_mode / mirrors / timeout_secs
+  - `[download]` root / active_chapters / page_workers / auto_resume
+  - `[cache]` page_cache_max_mb
+- 主题：system/light/dark；颜色：预设或动态取色；语言：system/zh/en。
+- Android 下载目录固定为应用存储；桌面可编辑自定义路径。
+- `dynamic_color` 在 Android 12+ 提供动态色，其他平台回落到预设色。
+
+### 下载队列持久化
+
+```text
+<data_dir>/downloads.json
+```
+
+- 入队、暂停、继续、删除、状态变化时立即保存。
+- 页面进度最多每 750ms 保存一次。
+- 启动时 `running → queued`；`auto_resume=false` 时恢复为 paused。
+- 队列中同章节去重；完成/失败历史最多 200 条。
+- 损坏 JSON 重命名为 `.broken` 后回退空队列。
+- 已完成任务目录被外部删除时，重新入队会创建新任务。
+
+### 本地库存与阅读
+
+```text
+<download_root>/<comic_id>/comic.json
+<download_root>/<comic_id>/<chapter_id>/chapter.json
+```
+
+- `library::scan_library()` 读取元数据、合并章节 manifest、统计页数与占用空间。
+- 损坏 manifest 跳过，不影响其它漫画。
+- 阅读器本地优先：
+  - `getChapterForReading(comicId, chapterId)`
+  - `getLocalPagePath(comicId, chapterId, index, filename)`
+- 未下载章节仍回退在线获取与页缓存。
+- Library 页可展开漫画、查看章节完成度、直接离线阅读。
+
+### 缓存
+
+- `page_cache::stats()` / `clear()` / `enforce_limit(max_mb)`。
+- 设置页显示文件数与大小，可一键清理。
+- 缓存上限为 0 表示不限制；超过上限按修改时间删除最旧页面。
 
 ## 5. 本轮完成
 
-- 下载引擎 v1（队列/并发/暂停/继续/删除/断点/元数据）
-- CLI `download` 改为漫画级：`--chapter` 多选、`--limit-chapters`、`--out`
-- bridge 下载 DTO、命令与事件流
-- Flutter Downloads 页（进度、状态、暂停/继续/重试/删除）
-- 详情页下载全部 + 单章下载按钮
-- CLI 本地验证：384524 下载 49 页后中断，再次运行跳过已有页并完成 137/137
-- Android 真机：下载 137 页、暂停/继续、完成、删除并清理文件
+- `settings.rs`：TOML schema、默认值、校验、缓存、原子保存
+- `JmClientConfig`：代理、镜像、超时；保存设置后重建客户端
+- 下载队列 `downloads.json`、启动恢复、历史裁剪、损坏回退
+- `library.rs`：库存扫描、章节合并、本地页解析
+- 阅读器本地优先，已下载章节可离线打开
+- Flutter：Settings 页、Library 页、中英切换、动态取色入口
+- 下载页与详情页文案接入中英切换
+- Linux 集成测试：设置页、语言切换、库存、离线阅读
 
 ## 6. 已知问题
 
-1. 下载队列只在内存中，重启后不会恢复任务列表；已完成的章节仍可通过元数据/文件续传。
-2. 下载输出为拼块后的 JPEG（GIF 原样），不是原始 WebP；格式/质量配置未接入。
-3. 页面下载经过页缓存，内存占用随单页解码大小增长；尚未做流式落盘。
-4. 自动重试/退避、全局速度、最小间隔未实现；失败任务需手动 resume。
-5. 删除任务没有二次确认；Flutter 侧点击即删。
-6. 登录只在 Rust/CLI 验证；Flutter 登录页/会话状态未接。
-7. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
-8. 没有设置页、没有线路/代理配置 UI。
-9. 图片缓存目录没有容量上限/清理策略。
+1. 语言覆盖了主要页面；Bridge 调试页仍为英文。
+2. Android 下载目录固定为应用目录，不能使用 SAF 选择外部目录。
+3. 动态取色依赖 `dynamic_color`，Linux 上回落预设色；Android 真机待复验。
+4. 下载队列恢复后按章节重新获取元数据（首个网络请求），不是完全离线恢复。
+5. 自动重试/退避、速度统计、最小间隔未实现；失败任务需手动重试。
+6. 删除任务没有二次确认；Flutter 侧点击即删。
+7. 页面下载仍经过页缓存，非流式落盘；大图内存占用待优化。
+8. 登录只在 Rust/CLI 验证；Flutter 登录页/会话状态未接。
+9. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
 10. 无文件日志（CLI 有 tracing，但无滚动文件）。
 
 ## 7. 下一步建议（按优先级）
 
-1. **下载队列持久化 + 启动恢复**
-   - `downloads.json`（原子写、去抖）
-   - 启动时 `running → queued`，重新入队
-2. **本地库存 + 本地阅读**
-   - 扫描 `comic.json`，列出已下载章节
-   - 阅读器优先读已下载目录
+1. **自动重试与下载体验**
+   - 指数退避、全局/任务速度、最小间隔
+   - Ctrl-C 优雅退出与状态落盘
+2. **导出**
+   - CBZ + ComicInfo.xml
+   - PDF 逐章/合并
 3. **Flutter 登录页 + 收藏夹**
-4. **导出 CBZ/PDF**
-5. **设置页（线路/代理/目录/格式）**
-6. **自动重试、速度统计、Ctrl-C 优雅退出**
+4. **设置导入/导出、阅读器设置**
+5. **本地库存增强**
+   - 缓存索引、删除/更新、封面离线缓存
+6. **Android 真机复验**
+   - 动态取色、设置页触控、队列恢复、离线阅读
 
 ## 8. 本地敏感信息
 
@@ -179,5 +221,4 @@ m18c-infra/src/download.rs
 6bc8bdb feat: add chapter reader, page pipeline and login path
 5de8448 feat: bridge comic detail and add Flutter detail page
 a6fc6c7 feat: add search API, CLI search and Flutter search page
-aa08eff feat: migrate UI to Flutter with flutter_rust_bridge core
 ```

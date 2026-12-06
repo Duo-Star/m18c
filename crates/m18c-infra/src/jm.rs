@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use m18c_domain::{
     ChapterDetail, ChapterId, ChapterSummary, ComicDetail, ComicId, SearchComic, SearchPage,
@@ -32,6 +32,36 @@ pub const DEFAULT_MIRRORS: &[&str] = &[
     "www.cdnzack.cc",
     "www.cdn-mspjmapiproxy.xyz",
 ];
+
+/// Proxy behaviour for the HTTP client.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProxyMode {
+    /// Use the operating system / environment proxy.
+    System,
+    /// Ignore every proxy.
+    Direct,
+    /// Use this proxy for all requests.
+    Custom(String),
+}
+
+/// Runtime configuration for [`JmClient`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JmClientConfig {
+    /// Empty means [`DEFAULT_MIRRORS`].
+    pub mirrors: Vec<String>,
+    pub proxy: ProxyMode,
+    pub timeout_secs: u64,
+}
+
+impl Default for JmClientConfig {
+    fn default() -> Self {
+        Self {
+            mirrors: DEFAULT_MIRRORS.iter().map(ToString::to_string).collect(),
+            proxy: ProxyMode::System,
+            timeout_secs: REQUEST_TIMEOUT_SECS,
+        }
+    }
+}
 
 /// Errors surfaced by the API adapter.
 #[derive(Debug, thiserror::Error)]
@@ -180,21 +210,42 @@ pub struct JmClient {
 
 impl JmClient {
     pub fn new() -> Result<Self, JmError> {
+        Self::new_with_config(JmClientConfig::default())
+    }
+
+    pub fn new_with_config(config: JmClientConfig) -> Result<Self, JmError> {
         let cookie_jar = Arc::new(reqwest::cookie::Jar::default());
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        let mut builder = reqwest::Client::builder()
+            .timeout(Duration::from_secs(config.timeout_secs.max(1)))
             .user_agent(USER_AGENT)
-            .cookie_provider(cookie_jar.clone())
-            .build()?;
+            .cookie_provider(cookie_jar.clone());
+
+        builder = match config.proxy {
+            ProxyMode::System => builder,
+            ProxyMode::Direct => builder.no_proxy(),
+            ProxyMode::Custom(url) if !url.trim().is_empty() => {
+                let proxy = reqwest::Proxy::all(url.trim())?;
+                builder.proxy(proxy)
+            }
+            ProxyMode::Custom(_) => builder.no_proxy(),
+        };
+
+        let client = builder.build()?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|err| JmError::Runtime(err.to_string()))?;
 
+        let mirrors = if config.mirrors.is_empty() {
+            DEFAULT_MIRRORS.iter().map(ToString::to_string).collect()
+        } else {
+            config.mirrors
+        };
+
         Ok(Self {
             client,
             runtime,
-            mirrors: DEFAULT_MIRRORS.iter().map(ToString::to_string).collect(),
+            mirrors,
             active_mirror: Mutex::new(None),
             scramble_cache: Mutex::new(HashMap::new()),
         })

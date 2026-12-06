@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/src/rust/api.dart';
 
 /// Queue, progress and controls for chapter downloads.
@@ -93,6 +94,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
         .where((job) => job.status == 'running' || job.status == 'queued')
         .length;
 
+    final strings = AppStrings.of(context);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -105,14 +107,20 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Downloads',
+                      strings.t('Downloads', '下载'),
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       active == 0
-                          ? '${jobs.length} chapter(s)'
-                          : '${jobs.length} chapter(s) · $active active',
+                          ? strings.t(
+                              '${jobs.length} chapter(s)',
+                              '${jobs.length} 个章节',
+                            )
+                          : strings.t(
+                              '${jobs.length} chapter(s) · $active active',
+                              '${jobs.length} 个章节 · $active 个进行中',
+                            ),
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -121,7 +129,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 ),
               ),
               IconButton(
-                tooltip: 'Refresh',
+                tooltip: strings.t('Refresh', '刷新'),
                 onPressed: _load,
                 icon: const Icon(Icons.refresh),
               ),
@@ -142,7 +150,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
               child: Center(child: CircularProgressIndicator()),
             )
           else if (jobs.isEmpty)
-            const _EmptyDownloads()
+            _EmptyDownloads()
           else
             for (final job in jobs) ...[
               _DownloadCard(
@@ -150,23 +158,23 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 onPause: job.status == 'running' || job.status == 'queued'
                     ? () => _action(
                         () => pauseDownload(id: job.id),
-                        'Could not pause this download.',
+                        strings.t('Could not pause this download.', '无法暂停该下载。'),
                       )
                     : null,
                 onResume: job.status == 'paused'
                     ? () => _action(
                         () => resumeDownload(id: job.id),
-                        'Could not resume this download.',
+                        strings.t('Could not resume this download.', '无法继续该下载。'),
                       )
                     : job.status == 'failed'
                     ? () => _action(
                         () => resumeDownload(id: job.id),
-                        'Could not retry this download.',
+                        strings.t('Could not retry this download.', '无法重试该下载。'),
                       )
                     : null,
                 onRemove: () => _action(
                   () => removeDownload(id: job.id),
-                  'Could not remove this download.',
+                  strings.t('Could not remove this download.', '无法删除该下载。'),
                 ),
               ),
               const SizedBox(height: 12),
@@ -193,6 +201,7 @@ class _DownloadCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final progress = job.total <= 0
@@ -218,7 +227,10 @@ class _DownloadCard extends StatelessWidget {
                     children: [
                       Text(
                         job.comicName.isEmpty
-                            ? 'Comic ${job.comicId}'
+                            ? strings.t(
+                                'Comic ${job.comicId}',
+                                '漫画 ${job.comicId}',
+                              )
                             : job.comicName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -227,7 +239,10 @@ class _DownloadCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         job.chapterTitle.isEmpty
-                            ? 'chapter ${job.chapterId}'
+                            ? strings.t(
+                                'chapter ${job.chapterId}',
+                                '章节 ${job.chapterId}',
+                              )
                             : job.chapterTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -256,8 +271,11 @@ class _DownloadCard extends StatelessWidget {
               children: [
                 Text(
                   job.total <= 0
-                      ? 'preparing…'
-                      : '${job.downloaded} / ${job.total} pages',
+                      ? strings.t('preparing…', '准备中…')
+                      : strings.t(
+                          '${job.downloaded} / ${job.total} pages',
+                          '${job.downloaded} / ${job.total} 页',
+                        ),
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -274,20 +292,22 @@ class _DownloadCard extends StatelessWidget {
                 const Spacer(),
                 if (onPause != null)
                   IconButton(
-                    tooltip: 'Pause',
+                    tooltip: strings.t('Pause', '暂停'),
                     onPressed: onPause,
                     icon: const Icon(Icons.pause_circle_outline),
                   ),
                 if (onResume != null)
                   IconButton(
-                    tooltip: job.status == 'failed' ? 'Retry' : 'Resume',
+                    tooltip: job.status == 'failed'
+                        ? strings.t('Retry', '重试')
+                        : strings.t('Resume', '继续'),
                     onPressed: onResume,
                     icon: Icon(
                       job.status == 'failed' ? Icons.refresh : Icons.play_arrow,
                     ),
                   ),
                 IconButton(
-                  tooltip: 'Remove',
+                  tooltip: strings.t('Remove', '删除'),
                   onPressed: onRemove,
                   icon: const Icon(Icons.delete_outline),
                 ),
@@ -318,34 +338,35 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final scheme = Theme.of(context).colorScheme;
     final (label, icon, background, foreground) = switch (status) {
       'running' => (
-        'Downloading',
+        strings.t('Downloading', '下载中'),
         Icons.downloading,
         scheme.primaryContainer,
         scheme.onPrimaryContainer,
       ),
       'queued' => (
-        'Queued',
+        strings.t('Queued', '排队中'),
         Icons.schedule,
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
       ),
       'paused' => (
-        'Paused',
+        strings.t('Paused', '已暂停'),
         Icons.pause,
         scheme.tertiaryContainer,
         scheme.onTertiaryContainer,
       ),
       'completed' => (
-        'Completed',
+        strings.t('Completed', '已完成'),
         Icons.check,
         scheme.primaryContainer,
         scheme.onPrimaryContainer,
       ),
       'failed' => (
-        'Failed',
+        strings.t('Failed', '失败'),
         Icons.error_outline,
         scheme.errorContainer,
         scheme.onErrorContainer,
@@ -386,6 +407,7 @@ class _EmptyDownloads extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 72),
@@ -406,12 +428,15 @@ class _EmptyDownloads extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            'No downloads yet',
+            strings.t('No downloads yet', '还没有下载任务'),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            'Open a comic and tap the download button.',
+            strings.t(
+              'Open a comic and tap the download button.',
+              '打开漫画并点击下载按钮。',
+            ),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
