@@ -10,15 +10,16 @@
 
 **交付物**
 - workspace 与 crate 骨架
-- 桌面 / Android Hello World
-- M3 主题 spike 截图与结论
+- Flutter Linux / Android Hello World + Rust 桥接（flutter_rust_bridge）
+- Flutter Material 3 壳层（响应式导航、主题切换）
+- FRB 命令/异步/事件流/错误映射 spike
 - 图片解码/拼块微基准（为阅读器做准备）
 - CI：fmt / clippy / test / 分层检查
 - ADR 初稿（技术选型、自有数据格式、阅读器优先）
 
 **退出标准**
-- `cargo run -p m18c-gui` 打开窗口。
-- `cargo apk build --lib` 产出可安装 APK。
+- `cd app && flutter run -d linux` 打开窗口并成功调用 Rust。
+- `flutter build apk --debug --target-platform android-arm64` 产出可安装 APK。
 - CI 全绿。
 - 无未决的阻塞性技术问题。
 
@@ -127,12 +128,12 @@
 
 ---
 
-## Phase 5 — 桌面 GUI MVP（含阅读器）
+## Phase 5 — Flutter 桌面 GUI MVP（含阅读器）
 
 **目标**：桌面端覆盖“浏览 → 即时阅读 → 下载”核心闭环。
 
 **交付物**
-- `m18c-ui`：M3 token、核心组件
+- Flutter Material 3 主题与复用组件
 - 响应式壳层：导航、TopAppBar、页面容器
 - 图片加载与缓存（列表封面 + 阅读页）
 - 搜索页、详情页、**阅读器**、下载队列、设置、日志、关于
@@ -151,7 +152,7 @@
 
 ---
 
-## Phase 6 — 桌面 GUI 完整对等
+## Phase 6 — Flutter 桌面完整对等
 
 **目标**：补齐收藏、每周、登录、库存、导出、分页阅读、批量操作。
 

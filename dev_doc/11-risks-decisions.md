@@ -7,8 +7,8 @@
 | R-01 | API 线路再次大面积失效 | 高 | 高 | 多线路 + 自动探测 + 自定义域名；不硬编码单线路 |
 | R-02 | API 协议变更（签名/加密/字段） | 中 | 高 | 协议层隔离；夹具测试；错误分类；快速发版 |
 | R-03 | Android 输入法/生命周期问题 | 中 | 中 | 真机早验证；状态持久化；必要时接原生输入 |
-| R-04 | eframe 0.38 API 不稳定 | 中 | 中 | 固定版本；隔离 UI 适配层；升级单独 PR |
-| R-05 | egui-material3 质量不足 | 中 | 中 | 只做参考，自建 token/组件 |
+| R-04 | flutter_rust_bridge / cargokit 构建链问题 | 中 | 高 | Phase 0 已跑通 Linux + Android；固定版本；保留手动 FFI 回退方案 |
+| R-05 | Flutter 与 Rust 边界设计不当（大对象/频繁调用） | 中 | 高 | 只传命令/事件/缓存路径；图片走文件；桥接层评审 |
 | R-06 | PDF 库体积/兼容性 | 中 | 中 | 桌面优先；Android 后置；必要时换库 |
 | R-07 | 图片解码性能瓶颈 | 中 | 中 | rayon 并行；流式；限制并发；基准测试 |
 | R-08 | 自有格式升级导致数据不可读 | 低 | 中 | 版本字段 + 顺序迁移 + 迁移前备份 |
@@ -26,11 +26,11 @@
 
 > 状态：`提议` / `接受` / `拒绝` / `废弃`
 
-### ADR-001 使用 egui + eframe 作为 GUI
-- 状态：接受
-- 理由：纯 Rust、轻量、桌面/Android 同一套代码；无 WebView。
-- 代价：移动端输入/无障碍弱于原生；需要自建 M3 组件。
-- 备选：Tauri（重、WebView）、iced（生态较小）、Slint（移动端授权/成熟度）。
+### ADR-001 使用 Flutter 作为 UI，Rust 作为核心
+- 状态：接受（2026-12 修订，取代原 egui 方案）
+- 理由：Flutter 原生 Material 3、桌面/Android 一套 UI；Rust 保留高性能核心与 CLI。
+- 代价：需要 flutter_rust_bridge 与 cargokit 构建链；跨语言调试。
+- 备选：纯 Dart（简单但图片/PDF/下载引擎弱）、egui（UI 不够现代）、Tauri（WebView 重）。
 
 ### ADR-002 先 CLI 后 GUI
 - 状态：接受
@@ -71,11 +71,11 @@
 - 影响：删除所有 wasm/trunk/中继相关计划；不再维护 Web 适配层。
 - 复审条件：无（除非未来产品策略重大变化）。
 
-### ADR-009 M3 设计系统自建
-- 状态：提议
-- 理由：`egui-material3` 仍为 0.0.x，API 不稳定；核心体验不应依赖 pre-1.0。
-- 实现：`m18c-ui` 自建 token + 组件；参考 Material 3 规范与现有库实现。
-- 需 Phase 0 spike 后确认。
+### ADR-009 使用 Flutter Material 3
+- 状态：接受
+- 理由：Flutter 原生支持 Material 3，组件成熟，桌面/Android 一致。
+- 实现：`ThemeData(colorScheme: ColorScheme.fromSeed(...), useMaterial3: true)`；页面按 M3 规范组合。
+- 代价：视觉细节受 Flutter 组件限制；必要时做少量自定义主题。
 
 ### ADR-010 配置使用 TOML
 - 状态：提议
@@ -114,10 +114,17 @@
 - 理由：中继会引入部署、隐私、滥用与合规成本，收益不足以支撑。
 - 影响：`docs`、CI、crate 中不保留 Web 分支。
 
+### ADR-017 Rust 核心 + Flutter UI（混合架构）
+- 状态：接受
+- 理由：Flutter 提供现代 UI；Rust 保留下载/图片/PDF/CLI 的性能与复用。
+- 实现：`crates/m18c-bridge` 暴露 FRB API；`app/` 为 Flutter；图片与文件通过缓存路径传递。
+- 代价：构建链更复杂；需要保持桥接边界粗粒度。
+- 备选：全 Dart（Phase 0 评估后放弃）。
+
 ## 3. 开放问题（需要确认）
 
 1. **项目/二进制命名**：`m18c` 是否作为最终名称？CLI 二进制是否也叫 `m18c`？
-2. **M3 实现**：接受自建组件，还是优先用 `egui-material3` 快速出效果？
+2. **Flutter 状态管理**：Riverpod / Bloc / 原生 setState？
 3. **Android 后台下载**：v1 是否需要前台服务/通知？这会影响权限与复杂度。
 4. **PDF 范围**：Android 是否必须支持 PDF？还是桌面独占？
 5. **收藏夹写操作**：是否需要“收藏/取消收藏”常规入口，还是只保留同步？
@@ -143,7 +150,7 @@
 | 名称 | 项目 `m18c`，CLI 二进制 `m18c` |
 | 数据格式 | 全新格式，不兼容旧版 |
 | 配置 | TOML，无旧版迁移 |
-| M3 | 自建 token + 组件，参考 egui-material3 |
+| M3 | Flutter Material 3（ColorScheme.fromSeed） |
 | Android 后台 | v1 不做前台服务，仅前台下载 + 状态恢复 |
 | PDF | 桌面必须；Android Phase 7 评估 |
 | 收藏写操作 | v1 不做，保留同步入口 |

@@ -2,6 +2,7 @@
 
 > 日期：2026-12-06
 > 状态：进行中
+> 注意：2.3–2.6 记录的是早期 egui 方案，已废弃；2.7 为 Flutter + Rust 的最终方案。
 
 ## 1. 环境
 
@@ -11,7 +12,7 @@
 | Rust | 1.96.0 |
 | Cargo | 1.96.0 |
 | edition | 2024 |
-| GUI | egui / eframe 0.38.0 |
+| GUI | Flutter 3.50.2（早期 egui 方案已废弃） |
 | Android NDK | 30.0.16248370 |
 | Android SDK | platforms/android-36, build-tools/36.0.0 |
 | cargo-ndk | 4.1.2 |
@@ -81,8 +82,9 @@ cargo run -p m18c-cli -- pages 123 --json
 - eframe 使用 `android-native-activity` feature，关闭默认 `accesskit`（与 Android 冲突）。
 - `android_main` 入口已写入 `m18c-gui/src/lib.rs`。
 - 图标已生成到 `crates/m18c-gui/android/res/mipmap-*`。
-- `cargo apk build --lib` 成功产出 `target/debug/apk/m18c_gui.apk`（debug，约 240MB；release 体积优化在 Phase 8）。
-- 真机/模拟器启动待验证（当前环境未创建 AVD，也未连接设备）。
+- `cargo apk build --lib` 成功产出 `target/debug/apk/m18c.apk`（debug，约 240MB；release 体积优化在 Phase 8）。
+- 应用包名：`io.github.duostar.m18c`；显示名：`m18c`。
+- 真机：vivo V2465A，Android 15（SDK 35），arm64-v8a。
 
 ### 2.6 CI
 
@@ -90,6 +92,32 @@ cargo run -p m18c-cli -- pages 123 --json
 
 - `check`：fmt / clippy / test / layers / release build。
 - `android-check`：`cargo ndk -t arm64-v8a check -p m18c-gui`。
+
+### 2.7 技术栈迁移：Flutter + Rust（2026-12）
+
+egui/eframe 方案已被放弃，改为：
+
+- Flutter 3.50 / Dart 3.14 负责 UI（Material 3）。
+- Rust 保留 `domain/core/infra/app/cli`；新增 `crates/m18c-bridge`（FRB API）。
+- 删除 `crates/m18c-ui` 与 `crates/m18c-gui`。
+- `app/` 为 Flutter 工程；`app/rust_builder` + cargokit 构建 Rust 共享库。
+- 应用 ID：`io.github.duostar.m18c`。
+
+已完成验证：
+
+- `flutter analyze`：0 issue。
+- `flutter test`：通过。
+- `flutter test integration_test/bridge_test.dart -d linux`：通过（命令、异步、流、错误映射）。
+- `flutter build linux --debug`：成功，应用可启动。
+- Android APK：`flutter build apk --debug --target-platform android-arm64` 成功，产物 `app/build/app/outputs/flutter-apk/app-debug.apk`（约 87MB，debug）。真机安装待验证。
+- Rust：`cargo fmt` / `clippy` / `test` / `check-layers` 通过。
+
+关键坑与修正：
+
+1. Cargokit 按 Cargo 包名查找 `lib{package}.so`；桥接 crate 包名必须用 `m18c_bridge`（下划线）。
+2. `flutter_rust_bridge.yaml` 的 `rust_root` 相对 `app/` 应为 `../crates/m18c-bridge/`。
+3. 生成的 `frb_generated.rs` 含 `unsafe`，workspace `unsafe_code = "deny"` 下需对模块 `#[allow(unsafe_code)]`。
+4. 自动注入的 `mod frb_generated;` 必须放在 crate 文档注释之后，否则 `E0753`。
 
 ## 3. 验证结果
 
@@ -100,8 +128,11 @@ cargo run -p m18c-cli -- pages 123 --json
 | `cargo test --workspace` | ✅（7 个测试） |
 | `cargo run -p m18c-xtask -- check-layers` | ✅ |
 | `cargo check --target aarch64-linux-android -p m18c-gui` | ✅ |
-| `cargo run -p m18c-gui` | ✅ 窗口启动，交互正常 |
-| `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c_gui.apk` |
+| `flutter build linux --debug` | ✅ 产物可启动 |
+| `flutter analyze` / `flutter test` | ✅ |
+| `flutter test integration_test/bridge_test.dart -d linux` | ✅ |
+| `flutter build apk --debug --target-platform android-arm64` | ✅ 产出 app-debug.apk |
+| `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 
 ## 4. 偏差与决策
 
@@ -113,8 +144,8 @@ cargo run -p m18c-cli -- pages 123 --json
 ## 5. 下一步
 
 - [ ] 创建 AVD 或连接真机，安装并启动 `target/debug/apk/m18c_gui.apk`。
-- [ ] M3 spike 截图与结论（对比 `egui-material3`）。
+- [ ] Flutter M3 截图与交互验收（浅/深色、窄/宽屏）。
 - [ ] 图片解码/拼块微基准（Phase 2 前置）。
 - [ ] `cargo-deny` 配置与依赖审计。
 - [ ] 启动/内存基线记录。
-- [ ] 配置 release profile（strip/LTO）并验证 release APK 体积。
+- [ ] 验证 Flutter release APK 体积与启动性能。

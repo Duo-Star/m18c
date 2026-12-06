@@ -36,62 +36,54 @@
 
 ## 3. 构建矩阵
 
-### 3.1 桌面
+### 3.1 桌面（Flutter + Rust）
 
 ```bash
 # 开发
-cargo run -p m18c-gui
-cargo run -p m18c-cli -- search "关键词"
+cd app
+flutter run -d linux
 
 # release
-cargo build --release -p m18c-gui -p m18c-cli
+flutter build linux --release
+
+# Rust CLI（不依赖 Flutter）
+cargo run -p m18c-cli -- search "关键词"
+cargo build --release -p m18c-cli
 ```
 
-Linux 注意：eframe 需要启用 `x11` / `wayland` feature（0.30 起默认不启用 Linux 后端）。
-建议：
+Flutter 负责窗口与 UI；Rust 通过 `crates/m18c-bridge` 编译为 `libm18c_bridge.so`，由 cargokit 自动构建/打包。
 
-```toml
-eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts"] }
-```
+Linux 依赖：Flutter Linux 工具链（clang/cmake/ninja/pkg-config/GTK3）。
+Windows：Flutter Windows 工具链（Visual Studio C++）。
 
 打包：
-- Windows：`cargo-wix` 或 `Inno Setup`（Phase 8 决定）。
-- Linux：`cargo-appimage` / 手工 AppImage。
-- 便携版：单二进制 + 资源目录。
+- Windows：Flutter 产物 + Rust dll；安装包 Phase 8 决定。
+- Linux：Flutter bundle + AppImage / tar.gz。
+- Rust CLI 单独打包。
 
-### 3.2 Android
+### 3.2 Android（Flutter + Rust）
 
 基线：
-- NDK r27+
-- `cargo-ndk`、`cargo-apk`
-- targets：`aarch64-linux-android`、`armv7-linux-androideabi`、`x86_64-linux-android`（模拟器）
-- eframe feature：`android-native-activity`
-- wgpu 需启用 GLES 后端
-
-```toml
-[package.metadata.android]
-package = "com.example.m18c"
-label = "m18c"
-resources = "android/res"
-build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
-
-[package.metadata.android.application]
-icon = "@mipmap/ic_launcher"
-```
+- Flutter 3.50+ / Dart 3.14+
+- Android SDK 36、NDK 27+（本机 NDK 30）
+- Rust targets：`aarch64-linux-android`（模拟器可加 `x86_64-linux-android`）
+- 应用 ID：`io.github.duostar.m18c`
+- Rust 共享库：`libm18c_bridge.so`，由 `app/rust_builder` + cargokit 构建
 
 ```bash
-cargo apk build --lib --release
-cargo apk run --lib
+cd app
+flutter build apk --debug --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64
 ```
 
 要点：
-- `android_main` 入口 + `android_logger`。
-- 窗口 inset：处理状态栏/导航栏，使用 winit 的 safe area（或后续版本提供的能力）。
-- 生命周期：`on_pause` / `on_resume` 时保存配置、队列、阅读进度；暂停下载策略待定。
-- 存储：默认使用 app-specific external files dir；导出走 SAF。
-- 键盘：egui 0.36 起移动端 IME 改善，但仍需真机验证中文输入。
-- 阅读：触屏手势（点击区域、滑动、捏合缩放）、沉浸模式、屏幕常亮（P2）。
-- 包体：release + strip + LTO，目标 < 20MB。
+- Rust 桥接 crate 的 Cargo 包名必须是 `m18c_bridge`（下划线），否则 cargokit 找不到 `libm18c_bridge.so`。
+- `android/app/build.gradle.kts` 的 `applicationId`/`namespace` 固定为 `io.github.duostar.m18c`。
+- 生命周期：Flutter `WidgetsBindingObserver` + Rust 状态保存；下载/阅读进度持久化。
+- 存储：应用私有目录；导出走 SAF（Flutter 插件）。
+- 键盘/输入：Flutter 原生输入法，中文输入需真机回归。
+- 阅读手势：Flutter GestureDetector/InteractiveViewer。
+- 包体：Flutter + Rust release + `strip`/LTO，目标 < 50MB（后续优化）。
 
 ### 3.3 macOS（非目标，仅保证可编译）
 - 不提供官方产物；不为 macOS 做平台适配。
@@ -140,18 +132,18 @@ cargo apk run --lib
 | clippy | `cargo clippy --all-targets -- -D warnings` | PR / push |
 | test | `cargo test --workspace` | PR / push |
 | layers | `cargo xtask check-layers` | PR / push |
-| build-linux | `cargo build --release` | main |
-| build-windows | `cargo build --release` (windows-latest) | main |
-| build-android | `cargo apk build --lib --release` | main（可手动） |
+| build-linux | `flutter build linux --release` + `cargo build --release -p m18c-cli` | main |
+| build-windows | `flutter build windows --release` (windows-latest) + CLI | main |
+| build-android | `flutter build apk --release --target-platform android-arm64` | main（可手动） |
 | audit | `cargo audit` | 每周 |
 
-> Android 构建在 Phase 0 先做“能编译”的 job，Phase 7 接入产物上传。
+> Android 构建在 Phase 0 已验证 Flutter + Rust 桥接；Phase 7 接入真机回归与产物上传。
 
 ## 7. 平台相关风险
 
-1. **Android 输入法与键盘**：egui 移动端输入仍在演进，中文输入需真机验证。
+1. **Android 构建链**：Flutter + cargokit + NDK 版本需要固定；中文输入用 Flutter 原生 IME，真机回归。
 2. **Android 生命周期**：进程可能被系统杀死，队列与阅读进度必须持久化。
-3. **wgpu 后端差异**：Android 需要 GLES；某些设备驱动有兼容问题，提供 `glow` 回退开关。
+3. **FRB 构建链**：cargokit 依赖 Cargo 包名/路径/NDK 配置；已固定 `m18c_bridge` 包名与 `../crates/m18c-bridge` 路径。
 4. **文件路径非法字符**：Windows 保留名（CON/PRN）、长度限制；目录模板必须过滤。
 5. **代理语义**：桌面“系统代理”需要明确实现，不要重复原版的环境变量歧义。
 6. **阅读内存**：大图/长条漫在 Android 上容易 OOM；必须限制纹理缓存与预取窗口。

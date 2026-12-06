@@ -12,9 +12,10 @@
 
 ```text
 +--------------------------------------------------------------+
-|  frontends:  m18c-gui (eframe)      m18c-cli (clap)          |
+|  frontends:  Flutter app (Dart)      m18c-cli (clap)         |
+|              via m18c-bridge (FRB)                            |
 +---------------------------^----------------------------------+
-                            |  调用 app 服务 / 订阅事件
+                            |  调用 bridge / app 服务 / 订阅事件
 +---------------------------+----------------------------------+
 |  m18c-app   用例编排、AppState、命令、事件总线、任务调度       |
 +---------------------------^----------------------------------+
@@ -40,8 +41,8 @@
 | `m18c-core` | 端口 trait、下载状态机、阅读会话、库扫描逻辑、导出编排、用例接口 | domain |
 | `m18c-infra` | 所有 IO 实现、平台适配、图片处理、PDF/CBZ | domain, core, reqwest, tokio, image, zip, lopdf |
 | `m18c-app` | 应用服务、AppState、命令总线、事件总线、任务调度 | domain, core |
-| `m18c-ui` | M3 设计 token、复用组件、图标、主题 | egui |
-| `m18c-gui` | eframe 应用、页面、路由、交互 | app, ui, infra |
+| `m18c-bridge` | flutter_rust_bridge API（cdylib）、DTO、事件流 | app, domain, flutter_rust_bridge |
+| `app/` (Flutter) | 页面、路由、主题、交互、平台集成 | Dart / Flutter SDK |
 | `m18c-cli` | clap 命令、输出格式化、进度 | app, infra |
 | `m18c-xtask` | 构建、打包、图标生成、发布辅助 | 任意（仅开发） |
 
@@ -50,11 +51,11 @@
 ### 2.2 依赖规则（CI 强制）
 
 1. `domain` 不得依赖 crate 内任何其他 crate。
-2. `core` 只能依赖 `domain`，不得依赖 `infra` / `app` / `gui` / `cli`。
-3. `core` 中禁止出现：`reqwest`、`tokio`、`std::fs`、`egui`、`tauri`。
-4. `app` 不得依赖 `gui` / `cli`。
-5. `gui` 与 `cli` 不得互相依赖。
-6. `ui` 只能依赖 `egui`（以及必要的图标/字体 crate），不得依赖 `app`。
+2. `core` 只能依赖 `domain`，不得依赖 `infra` / `app` / `bridge` / `cli`。
+3. `core` 中禁止出现：`reqwest`、`tokio`、`std::fs`、`flutter`、`egui`、`tauri`。
+4. `app` 不得依赖 `bridge` / `cli`。
+5. `bridge` 与 `cli` 不得互相依赖。
+6. Flutter 只能通过 `m18c-bridge` 调用 Rust，不得直接依赖内部 crate。
 
 实现方式：`cargo-deny` / 自定义 `xtask check-layers` 扫描 `Cargo.toml` 依赖；CI 中执行。
 
@@ -369,11 +370,12 @@ pub struct Deps {
 
 ## 8. 前端职责
 
-### 8.1 GUI
-- 持有 `Arc<AppState>`、本地 UI 状态、图片缓存。
-- 每帧：轮询事件通道 → 更新 UI 状态 → 绘制。
-- 所有操作发 `AppCommand`，不直接调网络/磁盘。
-- 页面只依赖 `m18c-app` 的公开 API 与 `m18c-ui` 组件。
+### 8.1 Flutter GUI
+- 持有自己的页面状态（Riverpod/Bloc 待定）与图片缓存。
+- 启动时 `RustLib.init()`；所有 Rust 调用经过 `m18c-bridge` 生成的 Dart API。
+- 操作发命令；通过 FRB `Stream` 接收进度/事件。
+- 大对象（页面图片、导出文件）通过缓存路径传递，不传 RGBA 大数组。
+- 页面不直接访问网络/文件系统；平台能力用 Flutter 插件（SAF、通知等）。
 
 ### 8.2 CLI
 - 解析参数 → 组装 `Deps` → 调用 app 服务 → 格式化输出。
@@ -398,14 +400,15 @@ m18c/
 │   │   ├── src/image/
 │   │   └── src/export/
 │   ├── m18c-app/
-│   ├── m18c-ui/
-│   ├── m18c-gui/
-│   │   └── src/reader/
+│   ├── m18c-bridge/          # FRB API
 │   ├── m18c-cli/
 │   └── m18c-xtask/
+├── app/                       # Flutter 应用
+│   ├── lib/
+│   ├── android/
+│   └── linux/
 ├── assets/
 ├── dev_doc/
-├── android/                   # cargo-apk / Gradle 资源
 └── .github/workflows/
 ```
 

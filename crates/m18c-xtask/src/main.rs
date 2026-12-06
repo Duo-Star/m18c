@@ -119,14 +119,7 @@ fn check_allowed(name: &str, deps: &BTreeSet<String>, errors: &mut Vec<String>) 
         "m18c-core" => &["m18c-domain"],
         "m18c-app" => &["m18c-domain", "m18c-core"],
         "m18c-infra" => &["m18c-domain", "m18c-core"],
-        "m18c-ui" => &[],
-        "m18c-gui" => &[
-            "m18c-domain",
-            "m18c-core",
-            "m18c-infra",
-            "m18c-app",
-            "m18c-ui",
-        ],
+        "m18c-bridge" => &["m18c-domain", "m18c-core", "m18c-infra", "m18c-app"],
         "m18c-cli" => &["m18c-domain", "m18c-core", "m18c-infra", "m18c-app"],
         "m18c-xtask" => return,
         _ => {
@@ -158,13 +151,7 @@ fn check_banned_sources(crate_dir: &Path, name: &str, errors: &mut Vec<String>) 
             "m18c_gui",
             "m18c_cli",
         ],
-        "m18c-ui" => &[
-            "m18c_app",
-            "m18c_core",
-            "m18c_infra",
-            "m18c_gui",
-            "m18c_cli",
-        ],
+        "m18c-bridge" => &["m18c_gui", "m18c_cli"],
         _ => return,
     };
 

@@ -2,32 +2,37 @@
 
 A lightweight, robust jmcomic client for desktop and Android.
 
-- Rust + egui/eframe, no WebView
+Repository: <https://github.com/Duo-Star/m18c>
+
+- Flutter (Material 3) UI + Rust core via `flutter_rust_bridge`
 - Instant chapter reading, no download required
 - Download engine with resume, queue persistence and export
-- CLI for scripting and diagnostics
+- Rust CLI for scripting and diagnostics
+- No WebView, no Web build
 
 ## Status
 
-Phase 0: project skeleton and technical validation.
+Phase 0: Flutter + Rust integration spike (Linux / Android).
 
 ## Build
 
 ```bash
-cargo build --workspace
-cargo run -p m18c-gui
+# Flutter app (Linux)
+cd app
+flutter run -d linux
+
+# Android
+cd app
+flutter build apk --debug --target-platform android-arm64
+
+# Rust CLI
 cargo run -p m18c-cli -- --help
-```
-
-Android (requires Android SDK/NDK + cargo-apk):
-
-```bash
-cargo apk build --lib
 ```
 
 ## Documentation
 
-See [dev_doc/00-index.md](dev_doc/00-index.md).
+See [dev_doc/00-index.md](dev_doc/00-index.md) and the authoritative tech stack note
+[dev_doc/14-tech-stack-flutter.md](dev_doc/14-tech-stack-flutter.md).
 
 ## License
 

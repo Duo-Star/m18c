@@ -14,13 +14,11 @@
 
 ### 1.1 技术选择
 
-- `egui 0.38` 自带主题能力有限，Material 3 需要自建 token 层。
-- 备选 `egui-material3`（pre-1.0）只作为组件参考，不作为硬依赖。
-- 在 `m18c-ui` 中实现：
-  - `Theme`（颜色角色 + 字体 + 间距 + 圆角）
-  - `MaterialButton` / `IconButton` / `Chip` / `Card` / `TextField` / `Switch` / `Progress` / `Snackbar` / `Dialog` / `BottomSheet`
-  - 统一焦点环、hover、pressed、disabled 状态
-- Phase 0 做一个 spike：对比“自建 token + egui 原生控件换肤”与“egui-material3”，记录结论到 ADR。
+- Flutter 原生支持 Material 3，直接使用 `ThemeData(colorScheme: ColorScheme.fromSeed(...), useMaterial3: true)`。
+- 组件使用 Flutter Material 库：`FilledButton` / `IconButton` / `Chip` / `Card` / `TextField` / `Switch` / `ProgressIndicator` / `SnackBar` / `Dialog` / `BottomSheet`。
+- 需要自定义时通过 `ThemeData`/`ThemeExtension` 扩展 token，不复制整套组件。
+- 图标使用 Material Icons；避免额外图标包造成包体膨胀。
+- Phase 0 已完成 Flutter Material 3 壳层 spike。
 
 ### 1.2 颜色 token（示例）
 
@@ -263,16 +261,16 @@ warning            #ED6C02
 
 ## 7. 可访问性
 
-- 所有图标按钮有 `aria` 等价物（egui `Response::on_hover_text` + AccessKit label）。
+- 所有图标按钮有 `tooltip` 与语义标签（Flutter `Semantics` / `IconButton.tooltip`）。
 - 键盘可达：Tab 顺序合理，焦点环明显。
 - 对比度：正文 ≥ 4.5:1，大文本 ≥ 3:1。
 - 不依赖颜色单独传达状态（配合图标/文字）。
-- 支持系统字体缩放（egui `pixels_per_point`）。
+- 支持系统字体缩放（Flutter `MediaQuery.textScaler`）。
 - 移动端支持横竖屏。
 
 ## 8. 国际化
 
-- 文案集中管理：`m18c-ui/src/i18n/{zh-CN,en-US}.toml`。
+- 文案集中管理：`app/lib/l10n/`（Flutter gen-l10n）。
 - 默认跟随系统语言，回退中文。
 - 日期/数字本地化。
 - 不在代码里硬编码用户可见文案（CLI 帮助也走同一套 key）。

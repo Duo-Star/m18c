@@ -14,7 +14,7 @@
 - 业务逻辑优先单测，不依赖网络与磁盘。
 - 网络层用录制夹具 + mock 服务器。
 - 下载/导出用临时目录做真实 IO 集成测试。
-- GUI 以手动/截图验收为主，关键交互用 egui 的 `Context` 做无头测试（可选）。
+- GUI 以 Flutter widget test + 手动/截图验收为主。
 
 ## 2. 单元测试范围
 
@@ -132,9 +132,15 @@ async fn image_empty_response_retries_with_ts() { ... }
 
 ## 6. GUI 测试
 
-### 6.1 无头
-- 用 `egui::Context::run` 驱动页面，断言状态与输出（可选，成本较高）。
-- 重点覆盖：表单校验、状态机渲染、空/错误状态。
+### 6.0 Flutter / FRB
+- `flutter analyze` 必须零 issue。
+- `flutter test`：widget 测试（页面状态、表单校验、空/错误状态）。
+- `flutter test integration_test/bridge_test.dart -d linux`：验证 FRB 命令、异步、流、错误映射。
+- Rust 侧单测覆盖桥接 DTO 与纯逻辑。
+- 真机 Android 用 `flutter run` / 安装 APK 做冒烟。
+
+### 6.1 Widget 测试
+- 重点覆盖：表单校验、状态机渲染、空/错误状态、响应式断点。
 
 ### 6.2 截图验收
 - 每个页面：浅色/深色、窄屏/宽屏。
@@ -150,12 +156,15 @@ async fn image_empty_response_retries_with_ts() { ... }
 
 ```yaml
 jobs:
-  fmt:      cargo fmt --check
-  clippy:   cargo clippy --workspace --all-targets -- -D warnings
-  test:     cargo test --workspace
-  layers:   cargo xtask check-layers
-  audit:    cargo audit
-  build:    cargo build --release --workspace
+  rust-fmt:      cargo fmt --check
+  rust-clippy:   cargo clippy --workspace --all-targets -- -D warnings
+  rust-test:     cargo test --workspace
+  rust-layers:   cargo run -p m18c-xtask -- check-layers
+  rust-audit:    cargo audit
+  flutter:       flutter analyze && flutter test
+  flutter-frb:   flutter test integration_test/bridge_test.dart -d linux
+  build-linux:   flutter build linux --release
+  build-android: flutter build apk --release --target-platform android-arm64
 ```
 
 阶段门禁：
@@ -167,9 +176,9 @@ jobs:
 | Phase 2+ | 阅读引擎集成测试 |
 | Phase 3+ | 下载集成测试 |
 | Phase 4+ | 导出集成测试 |
-| Phase 5+ | 桌面 release 构建 |
+| Phase 5+ | Flutter Linux release 构建 |
 | Phase 7+ | Android 编译 job |
-| Phase 7+ | Android 真机冒烟 |
+| Phase 7+ | Flutter Android 真机冒烟 |
 | Release | 全部 + 手动清单 |
 
 ## 8. 性能测试
@@ -189,7 +198,7 @@ jobs:
 工具：
 - `hyperfine`（启动）
 - `dhat` / `heaptrack`（内存）
-- egui `FrameHistory` / 自定义计时
+- Flutter DevTools timeline / `FrameTiming`
 - `criterion`（核心算法）
 
 > 基准数据写入 `dev_doc/perf-baseline.md`（后续创建）。
