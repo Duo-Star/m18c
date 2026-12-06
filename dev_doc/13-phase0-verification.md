@@ -150,6 +150,7 @@ Android 真机（vivo V2465A / Android 15）实测：
 - 点击章节进入阅读器：137 页，PageView 滑动/预取/工具栏/页码正常。
 - 阅读页磁盘缓存（`cache/pages/384524/00001.jpg` 等）与 `files/reading.json` 进度已实测。
 - 退出阅读器后重新进入，恢复到第 2 页（`2 / 137`）。
+- 底部自绘 `PageScrubber`：拖动跟手、页码气泡、松手跳页；widget test 覆盖。
 - 登录接口实测成功（uid=21713260）；仅请求一次，未做高频测试。
 - 深色 Material 3 布局与底部导航正常。
 

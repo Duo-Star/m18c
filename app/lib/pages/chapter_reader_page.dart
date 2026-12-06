@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/page_scrubber.dart';
 
 class ChapterReaderPage extends StatefulWidget {
   const ChapterReaderPage({
@@ -251,10 +252,12 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
                     children: [
                       const Icon(Icons.menu_book, color: Colors.white70, size: 18),
                       Expanded(
-                        child: _PageSlider(
+                        child: PageScrubber(
                           value: _currentPage,
                           max: _chapter!.images.length - 1,
                           onSeek: _goToPage,
+                          onInteractionStart: () => _hideTimer?.cancel(),
+                          onInteractionEnd: _scheduleHideChrome,
                         ),
                       ),
                       Text(
@@ -328,66 +331,6 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
           );
         },
       ),
-    );
-  }
-}
-
-class _PageSlider extends StatefulWidget {
-  const _PageSlider({
-    required this.value,
-    required this.max,
-    required this.onSeek,
-  });
-
-  final int value;
-  final int max;
-  final ValueChanged<int> onSeek;
-
-  @override
-  State<_PageSlider> createState() => _PageSliderState();
-}
-
-class _PageSliderState extends State<_PageSlider> {
-  late double _dragValue;
-  bool _dragging = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _dragValue = widget.value.toDouble();
-  }
-
-  @override
-  void didUpdateWidget(covariant _PageSlider oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_dragging) {
-      _dragValue = widget.value.toDouble();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final max = widget.max > 0 ? widget.max.toDouble() : 1.0;
-    return Slider(
-      value: _dragValue.clamp(0, max),
-      min: 0,
-      max: max,
-      divisions: widget.max > 0 ? widget.max : null,
-      label: '${_dragValue.round() + 1}',
-      onChanged: (value) {
-        setState(() {
-          _dragging = true;
-          _dragValue = value;
-        });
-      },
-      onChangeStart: (_) => setState(() => _dragging = true),
-      onChangeEnd: (value) {
-        setState(() {
-          _dragging = false;
-          _dragValue = value;
-        });
-        widget.onSeek(value.round());
-      },
     );
   }
 }

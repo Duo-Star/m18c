@@ -280,7 +280,15 @@ on_page_change:
 5. 只在页面真正切换后预取下一页，并限制预取窗口。
 6. 页面图片已落盘（`Image.file`），避免重复网络/解码。
 
-目前实现已按 1–5 落地；后续可加：
+目前实现已升级为自绘 `PageScrubber`：
+
+- 不再使用 Material `Slider` 的离散 `divisions`（避免档位吸附/延迟感）；
+- 手指位置直接映射比值，`CustomPainter` 绘制轨道/进度/圆形拇指；
+- 拖动时在拇指上方显示 `当前页 / 总页数` 气泡；
+- 松手才提交 `jumpToPage`/`animateToPage`；
+- 拖动开始会取消自动隐藏计时器，松手后重新计时。
+
+后续可加：
 - 页面加载的 generation/cancellation token；
 - `precacheImage` 预热相邻页；
-- 拖动时显示页码气泡（Slider 的 `label` 已提供基础版本）。
+- 更细的拖动惯性/吸附动画（可选）。
