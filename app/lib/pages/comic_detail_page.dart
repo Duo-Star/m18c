@@ -25,6 +25,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   String? _error;
   bool _loading = true;
   bool _queueing = false;
+  bool _favorite = false;
 
   @override
   void initState() {
@@ -40,7 +41,10 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     try {
       final comic = await getComic(id: widget.comicId);
       if (!mounted) return;
-      setState(() => _comic = comic);
+      setState(() {
+        _comic = comic;
+        _favorite = comic.isFavorite;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
@@ -122,6 +126,29 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     }
   }
 
+  Future<void> _toggleFavorite() async {
+    final comic = _comic;
+    if (comic == null) return;
+    final strings = AppStrings.of(context);
+    try {
+      await toggleFavorite(comicId: comic.id);
+      if (!mounted) return;
+      setState(() => _favorite = !_favorite);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t(
+              'Favorite failed (login required?): $error',
+              '收藏失败（可能需要登录）：$error',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
@@ -132,6 +159,15 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(
+            tooltip: strings.t('Favorite', '收藏'),
+            onPressed:
+                _comic == null ? null : _toggleFavorite,
+            icon: Icon(
+              _favorite ? Icons.favorite : Icons.favorite_border,
+              color: _favorite ? Theme.of(context).colorScheme.primary : null,
+            ),
+          ),
           IconButton(
             tooltip: strings.t('Refresh', '刷新'),
             onPressed: _loading ? null : _load,
@@ -282,8 +318,84 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                   },
                 ),
               ),
+          if (comic.related.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            _SectionTitle(
+              title: strings.t('Related', '相关推荐'),
+              trailing: '${comic.related.length}',
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 180,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: comic.related.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, index) =>
+                    _RelatedCard(comic: comic.related[index]),
+              ),
+            ),
+          ],
           const SizedBox(height: 32),
         ],
+      ),
+    );
+  }
+}
+
+class _RelatedCard extends StatelessWidget {
+  const _RelatedCard({required this.comic});
+
+  final SearchComicDto comic;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 110,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ComicDetailPage(
+                comicId: comic.id.toInt(),
+                initialName: comic.name,
+                initialCoverUrl: comic.coverUrl,
+              ),
+            ),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 110,
+                height: 146,
+                child: Image.network(
+                  comic.coverUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stack) => ColoredBox(
+                    color: scheme.surfaceContainerHighest,
+                    child: Icon(
+                      Icons.image_not_supported_outlined,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              comic.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ],
+        ),
       ),
     );
   }

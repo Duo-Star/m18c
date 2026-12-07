@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::frb_generated::StreamSink;
 use m18c_domain::SearchSort;
@@ -54,6 +54,54 @@ pub struct ComicDetailDto {
     pub description: String,
     pub cover_url: String,
     pub chapters: Vec<ChapterDto>,
+    pub related: Vec<SearchComicDto>,
+    pub is_favorite: bool,
+}
+
+/// One folder in the account favorites.
+#[derive(Debug, Clone)]
+pub struct FavoriteFolderDto {
+    pub id: i64,
+    pub name: String,
+    pub count: u32,
+}
+
+/// One page of account favorites.
+#[derive(Debug, Clone)]
+pub struct FavoritePageDto {
+    pub total: i64,
+    pub count: i64,
+    pub comics: Vec<SearchComicDto>,
+    pub folders: Vec<FavoriteFolderDto>,
+}
+
+/// Weekly category.
+#[derive(Debug, Clone)]
+pub struct WeeklyCategoryDto {
+    pub id: String,
+    pub title: String,
+    pub time: String,
+}
+
+/// Weekly content type.
+#[derive(Debug, Clone)]
+pub struct WeeklyTypeDto {
+    pub id: String,
+    pub title: String,
+}
+
+/// Weekly info from the public `/week` endpoint.
+#[derive(Debug, Clone)]
+pub struct WeeklyInfoDto {
+    pub categories: Vec<WeeklyCategoryDto>,
+    pub types: Vec<WeeklyTypeDto>,
+}
+
+/// Weekly list from the public `/week/filter` endpoint.
+#[derive(Debug, Clone)]
+pub struct WeeklyListDto {
+    pub total: i64,
+    pub comics: Vec<SearchComicDto>,
 }
 
 /// Chapter metadata for the reader.
@@ -303,15 +351,26 @@ fn client_cell() -> &'static Mutex<Option<Arc<JmClient>>> {
     CLIENT.get_or_init(|| Mutex::new(None))
 }
 
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
 fn build_client() -> anyhow::Result<Arc<JmClient>> {
     let settings = m18c_infra::settings::Settings::load()?;
     build_client_with(&settings)
 }
 
 fn build_client_with(settings: &m18c_infra::settings::Settings) -> anyhow::Result<Arc<JmClient>> {
-    Ok(Arc::new(JmClient::new_with_config(
-        settings.client_config(),
-    )?))
+    let mut config = settings.client_config();
+    if let Ok(Some(session)) = m18c_infra::session::load() {
+        config.session_mirror = Some(session.mirror.clone()).filter(|mirror| !mirror.is_empty());
+        config.session_cookie_headers = session.cookie_headers;
+        config.session_cookies = session.cookies;
+    }
+    Ok(Arc::new(JmClient::new_with_config(config)?))
 }
 
 fn client() -> anyhow::Result<Arc<JmClient>> {
@@ -372,14 +431,140 @@ pub fn search_comics(keyword: String, page: u32, sort: String) -> anyhow::Result
     })
 }
 
-/// Log in and keep the session cookie in the shared client.
+/// Log in and persist the session cookies.
 pub fn login(username: String, password: String) -> anyhow::Result<UserProfileDto> {
-    let profile = client()?.login(&username, &password)?;
+    let session = client()?.login_session(&username, &password)?;
+    m18c_infra::session::save(&m18c_infra::session::StoredSession {
+        uid: session.profile.uid.clone(),
+        username: session.profile.username.clone(),
+        photo_url: session.profile.photo_url.clone(),
+        cookies: session.cookies,
+        cookie_headers: session.cookie_headers,
+        mirror: session.mirror,
+        updated_at: now_unix(),
+    })?;
     Ok(UserProfileDto {
-        uid: profile.uid,
-        username: profile.username,
-        photo_url: profile.photo_url,
+        uid: session.profile.uid,
+        username: session.profile.username,
+        photo_url: session.profile.photo_url,
     })
+}
+
+/// Return the persisted account profile, if any.
+#[must_use]
+pub fn get_current_user() -> Option<UserProfileDto> {
+    m18c_infra::session::load()
+        .ok()
+        .flatten()
+        .map(|session| UserProfileDto {
+            uid: session.uid,
+            username: session.username,
+            photo_url: session.photo_url,
+        })
+}
+
+/// Clear the persisted session and rebuild the HTTP client without cookies.
+pub fn logout() -> anyhow::Result<()> {
+    m18c_infra::session::clear()?;
+    let client = build_client()?;
+    let mut guard = client_cell().lock().unwrap_or_else(PoisonError::into_inner);
+    *guard = Some(client);
+    Ok(())
+}
+
+/// Fetch one page of account favorites.
+pub fn favorite_page(page: u32, sort: String, folder_id: i64) -> anyhow::Result<FavoritePageDto> {
+    let page = client()?.favorite_page(page, &sort, folder_id)?;
+    Ok(FavoritePageDto {
+        total: page.total,
+        count: page.count,
+        comics: page.comics.into_iter().map(search_comic_dto).collect(),
+        folders: page
+            .folders
+            .into_iter()
+            .map(|folder| FavoriteFolderDto {
+                id: folder.id,
+                name: folder.name,
+                count: folder.count,
+            })
+            .collect(),
+    })
+}
+
+/// Toggle favorite state for a comic.
+pub fn toggle_favorite(comic_id: i64) -> anyhow::Result<()> {
+    client()?.toggle_favorite(comic_id)?;
+    Ok(())
+}
+
+/// Public weekly info.
+pub fn weekly_info() -> anyhow::Result<WeeklyInfoDto> {
+    let info = client()?.weekly_info()?;
+    Ok(WeeklyInfoDto {
+        categories: info
+            .categories
+            .into_iter()
+            .map(|item| WeeklyCategoryDto {
+                id: item.id,
+                title: item.title,
+                time: item.time,
+            })
+            .collect(),
+        types: info
+            .types
+            .into_iter()
+            .map(|item| WeeklyTypeDto {
+                id: item.id,
+                title: item.title,
+            })
+            .collect(),
+    })
+}
+
+/// Public weekly list.
+pub fn weekly_list(category_id: String, kind: String) -> anyhow::Result<WeeklyListDto> {
+    let page = client()?.weekly_list(&category_id, &kind)?;
+    Ok(WeeklyListDto {
+        total: page.total,
+        comics: page.comics.into_iter().map(search_comic_dto).collect(),
+    })
+}
+
+/// Enqueue every downloaded-missing chapter from the account favorites.
+///
+/// This intentionally skips favorites on later pages until page 1 is known to
+/// have `total` entries. It is a long-running bridge call, but the download
+/// queue itself provides the progress events.
+pub fn download_all_favorites(folder_id: i64) -> anyhow::Result<u32> {
+    let client = client()?;
+    let manager = DownloadManager::global();
+    let mut page = 1u32;
+    let mut queued = 0u32;
+    loop {
+        let favorites = client.favorite_page(page, "mr", folder_id)?;
+        if favorites.comics.is_empty() {
+            break;
+        }
+        for item in &favorites.comics {
+            let comic = client.get_comic(item.id.get())?;
+            for chapter in comic.chapters {
+                let request = ChapterDownloadRequest {
+                    comic_id: comic.id.get(),
+                    comic_name: comic.name.clone(),
+                    cover_url: comic.cover_url.clone(),
+                    chapter_id: chapter.id.get(),
+                    chapter_title: chapter.title,
+                };
+                manager.enqueue(Arc::clone(&client), request, None)?;
+                queued = queued.saturating_add(1);
+            }
+        }
+        if i64::from(page) * 20 >= favorites.total {
+            break;
+        }
+        page += 1;
+    }
+    Ok(queued)
 }
 
 /// Fetch comic detail including the chapter list.
@@ -401,7 +586,20 @@ pub fn get_comic(id: i64) -> anyhow::Result<ComicDetailDto> {
                 order: chapter.order,
             })
             .collect(),
+        related: comic.related.into_iter().map(search_comic_dto).collect(),
+        is_favorite: comic.is_favorite,
     })
+}
+
+fn search_comic_dto(comic: m18c_domain::SearchComic) -> SearchComicDto {
+    SearchComicDto {
+        id: comic.id.get(),
+        name: comic.name,
+        author: comic.author,
+        category: comic.category,
+        category_sub: comic.category_sub,
+        cover_url: comic.cover_url,
+    }
 }
 
 /// Initialize Rust storage roots. Call once after `RustLib.init()`.

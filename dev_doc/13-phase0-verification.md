@@ -194,6 +194,10 @@ flutter test integration_test/network_test.dart -d linux
 | 导出跳过 | ✅ skip 不覆盖，overwrite 覆盖 |
 | 下载速度/退避/间隔 | ✅ 设置项与事件字段接通；Rust 单测覆盖配置 |
 | Android 分享 | ✅ PDF 导出后分享面板正常弹出并显示文件 |
+| 登录会话 | ✅ 保存 mirror + 原始 Set-Cookie；重启/覆盖安装后收藏仍可读 |
+| 收藏夹 API/UI | ✅ 13 条收藏可读取；列表/排序/分页已接入 |
+| 每周必看 | ✅ `/week` + `/week/filter` 公开接口，搜索页 Tab |
+| 相关推荐 | ✅ `/album.related_list` 接入详情页 |
 | CLI `login` | ✅ 一次成功（账号信息仅本地） |
 | `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 

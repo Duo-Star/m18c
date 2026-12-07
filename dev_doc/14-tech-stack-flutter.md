@@ -155,6 +155,9 @@ cargo run -p m18c-xtask -- check-layers
 - 导出跳过策略、桌面打开目录、Android 分享：完成。
 - 下载单页自动重试：完成。
 - Android 真机设置页/动态取色/队列恢复/离线阅读：完成。
+- Flutter 登录页 + 会话 Cookie：完成。
+- 收藏夹页（筛选/排序/分页/取消收藏/下载全部）：完成。
+- 每周必看 Tab + 相关推荐：完成。
 - Flutter Downloads 页 + 详情页下载入口：完成。
 - 登录接口 + CLI 验证：完成（Flutter 登录页待做）。
 - Android 真机验证：完成（vivo V2465A / Android 15）。

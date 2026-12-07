@@ -57,9 +57,9 @@ Android 真机（vivo V2465A / Android 15）已实测：
 
 | 模块 | 状态 |
 |---|---|
-| 登录 / Cookie / 用户信息 | ✅ 后端与 CLI 已验证；Flutter 登录页待做 |
-| 每周必看 | ☐ |
-| 收藏夹 | ☐ |
+| 登录 / Cookie / 用户信息 | ✅ Flutter 登录页 + `session.json` Cookie 持久化 |
+| 每周必看 | ✅ 公开 `/week` / `/week/filter` |
+| 收藏夹 | ✅ 列表、文件夹筛选、排序、分页、toggle |
 | 漫画详情桥接 + Flutter 详情页 | ✅（封面/作者/标签/简介/章节列表） |
 | 章节详情 / scramble_id / 图片 URL | ✅（`/chapter` + `/chapter_view_template`） |
 | 下载引擎 / 队列 / 断点续传 | ✅ 队列、并发、暂停/继续/删除、持久化、启动恢复、`comic.json`/`chapter.json`、已存在页跳过 |

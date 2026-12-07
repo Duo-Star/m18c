@@ -49,6 +49,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SettingsDto dco_decode_box_autoadd_settings_dto(dynamic raw);
 
   @protected
+  UserProfileDto dco_decode_box_autoadd_user_profile_dto(dynamic raw);
+
+  @protected
   CacheSettingsDto dco_decode_cache_settings_dto(dynamic raw);
 
   @protected
@@ -85,6 +88,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExportSettingsDto dco_decode_export_settings_dto(dynamic raw);
 
   @protected
+  FavoriteFolderDto dco_decode_favorite_folder_dto(dynamic raw);
+
+  @protected
+  FavoritePageDto dco_decode_favorite_page_dto(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
@@ -109,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ExportReportDto> dco_decode_list_export_report_dto(dynamic raw);
 
   @protected
+  List<FavoriteFolderDto> dco_decode_list_favorite_folder_dto(dynamic raw);
+
+  @protected
   List<LibraryChapterDto> dco_decode_list_library_chapter_dto(dynamic raw);
 
   @protected
@@ -124,6 +136,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SearchComicDto> dco_decode_list_search_comic_dto(dynamic raw);
 
   @protected
+  List<WeeklyCategoryDto> dco_decode_list_weekly_category_dto(dynamic raw);
+
+  @protected
+  List<WeeklyTypeDto> dco_decode_list_weekly_type_dto(dynamic raw);
+
+  @protected
   NetworkSettingsDto dco_decode_network_settings_dto(dynamic raw);
 
   @protected
@@ -133,6 +151,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingProgressDto? dco_decode_opt_box_autoadd_reading_progress_dto(
     dynamic raw,
   );
+
+  @protected
+  UserProfileDto? dco_decode_opt_box_autoadd_user_profile_dto(dynamic raw);
 
   @protected
   PageImageDto dco_decode_page_image_dto(dynamic raw);
@@ -171,6 +192,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserProfileDto dco_decode_user_profile_dto(dynamic raw);
 
   @protected
+  WeeklyCategoryDto dco_decode_weekly_category_dto(dynamic raw);
+
+  @protected
+  WeeklyInfoDto dco_decode_weekly_info_dto(dynamic raw);
+
+  @protected
+  WeeklyListDto dco_decode_weekly_list_dto(dynamic raw);
+
+  @protected
+  WeeklyTypeDto dco_decode_weekly_type_dto(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
@@ -196,6 +229,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SettingsDto sse_decode_box_autoadd_settings_dto(SseDeserializer deserializer);
+
+  @protected
+  UserProfileDto sse_decode_box_autoadd_user_profile_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CacheSettingsDto sse_decode_cache_settings_dto(SseDeserializer deserializer);
@@ -238,6 +276,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  FavoriteFolderDto sse_decode_favorite_folder_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FavoritePageDto sse_decode_favorite_page_dto(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
@@ -270,6 +316,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<FavoriteFolderDto> sse_decode_list_favorite_folder_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<LibraryChapterDto> sse_decode_list_library_chapter_dto(
     SseDeserializer deserializer,
   );
@@ -291,6 +342,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WeeklyCategoryDto> sse_decode_list_weekly_category_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WeeklyTypeDto> sse_decode_list_weekly_type_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NetworkSettingsDto sse_decode_network_settings_dto(
     SseDeserializer deserializer,
   );
@@ -300,6 +361,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingProgressDto? sse_decode_opt_box_autoadd_reading_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  UserProfileDto? sse_decode_opt_box_autoadd_user_profile_dto(
     SseDeserializer deserializer,
   );
 
@@ -342,6 +408,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserProfileDto sse_decode_user_profile_dto(SseDeserializer deserializer);
 
   @protected
+  WeeklyCategoryDto sse_decode_weekly_category_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WeeklyInfoDto sse_decode_weekly_info_dto(SseDeserializer deserializer);
+
+  @protected
+  WeeklyListDto sse_decode_weekly_list_dto(SseDeserializer deserializer);
+
+  @protected
+  WeeklyTypeDto sse_decode_weekly_type_dto(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -377,6 +457,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_settings_dto(
     SettingsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_user_profile_dto(
+    UserProfileDto self,
     SseSerializer serializer,
   );
 
@@ -444,6 +530,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_favorite_folder_dto(
+    FavoriteFolderDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_favorite_page_dto(
+    FavoritePageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
@@ -486,6 +584,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_favorite_folder_dto(
+    List<FavoriteFolderDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_library_chapter_dto(
     List<LibraryChapterDto> self,
     SseSerializer serializer,
@@ -516,6 +620,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_weekly_category_dto(
+    List<WeeklyCategoryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_weekly_type_dto(
+    List<WeeklyTypeDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_network_settings_dto(
     NetworkSettingsDto self,
     SseSerializer serializer,
@@ -527,6 +643,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_reading_progress_dto(
     ReadingProgressDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_user_profile_dto(
+    UserProfileDto? self,
     SseSerializer serializer,
   );
 
@@ -577,6 +699,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     UserProfileDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_weekly_category_dto(
+    WeeklyCategoryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_weekly_info_dto(WeeklyInfoDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_weekly_list_dto(WeeklyListDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_weekly_type_dto(WeeklyTypeDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);

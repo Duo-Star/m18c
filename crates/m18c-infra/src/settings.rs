@@ -210,6 +210,9 @@ impl Settings {
             mirrors,
             proxy,
             timeout_secs: u64::from(self.network.timeout_secs),
+            session_cookies: Vec::new(),
+            session_cookie_headers: Vec::new(),
+            session_mirror: None,
         }
     }
 

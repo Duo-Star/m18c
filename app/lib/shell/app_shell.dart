@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
-import 'package:m18c/pages/bridge_page.dart';
+import 'package:m18c/pages/favorites_page.dart';
 import 'package:m18c/pages/downloads_page.dart';
 import 'package:m18c/pages/library_page.dart';
-import 'package:m18c/pages/search_page.dart';
+import 'package:m18c/pages/search_tabs_page.dart';
 import 'package:m18c/pages/settings_page.dart';
 import 'package:m18c/settings/settings_controller.dart';
 
@@ -34,6 +34,12 @@ class _AppShellState extends State<AppShell> {
       selectedIcon: Icons.search,
     ),
     _Destination(
+      label: 'Favorites',
+      labelZh: '收藏',
+      icon: Icons.favorite_outline,
+      selectedIcon: Icons.favorite,
+    ),
+    _Destination(
       label: 'Library',
       labelZh: '库存',
       icon: Icons.collections_bookmark_outlined,
@@ -44,12 +50,6 @@ class _AppShellState extends State<AppShell> {
       labelZh: '下载',
       icon: Icons.download_outlined,
       selectedIcon: Icons.download,
-    ),
-    _Destination(
-      label: 'Bridge',
-      labelZh: '桥接',
-      icon: Icons.hub_outlined,
-      selectedIcon: Icons.hub,
     ),
     _Destination(
       label: 'Settings',
@@ -64,10 +64,10 @@ class _AppShellState extends State<AppShell> {
     final strings = AppStrings.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final pages = <Widget>[
-      const SearchPage(),
+      const SearchTabsPage(),
+      const FavoritesPage(),
       const LibraryPage(),
       const DownloadsPage(),
-      const BridgePage(),
       SettingsPage(controller: widget.settingsController),
     ];
     final page = IndexedStack(index: _index, children: pages);

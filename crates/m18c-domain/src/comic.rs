@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{ChapterId, ComicId};
+use crate::search::SearchComic;
 
 /// A chapter summary used by the detail page and reader.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,4 +21,8 @@ pub struct ComicDetail {
     pub description: String,
     pub cover_url: String,
     pub chapters: Vec<ChapterSummary>,
+    #[serde(default)]
+    pub related: Vec<SearchComic>,
+    #[serde(default)]
+    pub is_favorite: bool,
 }

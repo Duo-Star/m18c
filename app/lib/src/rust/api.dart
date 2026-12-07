@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `search_comic_dto`, `settings_from_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -37,12 +37,52 @@ Future<SearchPageDto> searchComics({
   sort: sort,
 );
 
-/// Log in and keep the session cookie in the shared client.
+/// Log in and persist the session cookies.
 Future<UserProfileDto> login({
   required String username,
   required String password,
 }) =>
     RustLib.instance.api.crateApiLogin(username: username, password: password);
+
+/// Return the persisted account profile, if any.
+Future<UserProfileDto?> getCurrentUser() =>
+    RustLib.instance.api.crateApiGetCurrentUser();
+
+/// Clear the persisted session and rebuild the HTTP client without cookies.
+Future<void> logout() => RustLib.instance.api.crateApiLogout();
+
+/// Fetch one page of account favorites.
+Future<FavoritePageDto> favoritePage({
+  required int page,
+  required String sort,
+  required PlatformInt64 folderId,
+}) => RustLib.instance.api.crateApiFavoritePage(
+  page: page,
+  sort: sort,
+  folderId: folderId,
+);
+
+/// Toggle favorite state for a comic.
+Future<void> toggleFavorite({required PlatformInt64 comicId}) =>
+    RustLib.instance.api.crateApiToggleFavorite(comicId: comicId);
+
+/// Public weekly info.
+Future<WeeklyInfoDto> weeklyInfo() => RustLib.instance.api.crateApiWeeklyInfo();
+
+/// Public weekly list.
+Future<WeeklyListDto> weeklyList({
+  required String categoryId,
+  required String kind,
+}) =>
+    RustLib.instance.api.crateApiWeeklyList(categoryId: categoryId, kind: kind);
+
+/// Enqueue every downloaded-missing chapter from the account favorites.
+///
+/// This intentionally skips favorites on later pages until page 1 is known to
+/// have `total` entries. It is a long-running bridge call, but the download
+/// queue itself provides the progress events.
+Future<int> downloadAllFavorites({required PlatformInt64 folderId}) =>
+    RustLib.instance.api.crateApiDownloadAllFavorites(folderId: folderId);
 
 /// Fetch comic detail including the chapter list.
 Future<ComicDetailDto> getComic({required PlatformInt64 id}) =>
@@ -314,6 +354,8 @@ class ComicDetailDto {
   final String description;
   final String coverUrl;
   final List<ChapterDto> chapters;
+  final List<SearchComicDto> related;
+  final bool isFavorite;
 
   const ComicDetailDto({
     required this.id,
@@ -323,6 +365,8 @@ class ComicDetailDto {
     required this.description,
     required this.coverUrl,
     required this.chapters,
+    required this.related,
+    required this.isFavorite,
   });
 
   @override
@@ -333,7 +377,9 @@ class ComicDetailDto {
       tags.hashCode ^
       description.hashCode ^
       coverUrl.hashCode ^
-      chapters.hashCode;
+      chapters.hashCode ^
+      related.hashCode ^
+      isFavorite.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -346,7 +392,9 @@ class ComicDetailDto {
           tags == other.tags &&
           description == other.description &&
           coverUrl == other.coverUrl &&
-          chapters == other.chapters;
+          chapters == other.chapters &&
+          related == other.related &&
+          isFavorite == other.isFavorite;
 }
 
 /// Comic-level export result.
@@ -610,6 +658,60 @@ class ExportSettingsDto {
       other is ExportSettingsDto &&
           runtimeType == other.runtimeType &&
           skipMode == other.skipMode;
+}
+
+/// One folder in the account favorites.
+class FavoriteFolderDto {
+  final PlatformInt64 id;
+  final String name;
+  final int count;
+
+  const FavoriteFolderDto({
+    required this.id,
+    required this.name,
+    required this.count,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FavoriteFolderDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          count == other.count;
+}
+
+/// One page of account favorites.
+class FavoritePageDto {
+  final PlatformInt64 total;
+  final PlatformInt64 count;
+  final List<SearchComicDto> comics;
+  final List<FavoriteFolderDto> folders;
+
+  const FavoritePageDto({
+    required this.total,
+    required this.count,
+    required this.comics,
+    required this.folders,
+  });
+
+  @override
+  int get hashCode =>
+      total.hashCode ^ count.hashCode ^ comics.hashCode ^ folders.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FavoritePageDto &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          count == other.count &&
+          comics == other.comics &&
+          folders == other.folders;
 }
 
 /// One downloaded chapter in the local library.
@@ -980,4 +1082,86 @@ class UserProfileDto {
           uid == other.uid &&
           username == other.username &&
           photoUrl == other.photoUrl;
+}
+
+/// Weekly category.
+class WeeklyCategoryDto {
+  final String id;
+  final String title;
+  final String time;
+
+  const WeeklyCategoryDto({
+    required this.id,
+    required this.title,
+    required this.time,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ title.hashCode ^ time.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WeeklyCategoryDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          time == other.time;
+}
+
+/// Weekly info from the public `/week` endpoint.
+class WeeklyInfoDto {
+  final List<WeeklyCategoryDto> categories;
+  final List<WeeklyTypeDto> types;
+
+  const WeeklyInfoDto({required this.categories, required this.types});
+
+  @override
+  int get hashCode => categories.hashCode ^ types.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WeeklyInfoDto &&
+          runtimeType == other.runtimeType &&
+          categories == other.categories &&
+          types == other.types;
+}
+
+/// Weekly list from the public `/week/filter` endpoint.
+class WeeklyListDto {
+  final PlatformInt64 total;
+  final List<SearchComicDto> comics;
+
+  const WeeklyListDto({required this.total, required this.comics});
+
+  @override
+  int get hashCode => total.hashCode ^ comics.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WeeklyListDto &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          comics == other.comics;
+}
+
+/// Weekly content type.
+class WeeklyTypeDto {
+  final String id;
+  final String title;
+
+  const WeeklyTypeDto({required this.id, required this.title});
+
+  @override
+  int get hashCode => id.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WeeklyTypeDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title;
 }
