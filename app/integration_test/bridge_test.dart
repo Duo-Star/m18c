@@ -31,6 +31,12 @@ void main() {
   });
 
   test('Rust error is mapped to Dart exception', () async {
-    await expectLater(failDemo(), throwsA(anything));
+    var threw = false;
+    try {
+      await failDemo();
+    } catch (_) {
+      threw = true;
+    }
+    expect(threw, isTrue);
   });
 }
