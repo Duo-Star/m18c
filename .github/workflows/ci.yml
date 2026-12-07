@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, develop]
   pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -120,6 +121,23 @@ jobs:
           --server-args="-screen 0 1280x1024x24 -ac +extension GLX +render -noreset"
           flutter test integration_test/bridge_test.dart -d linux --no-dds -r expanded
 
+      - name: Build Linux release
+        working-directory: app
+        run: flutter build linux --release
+
+      - name: Package Linux release
+        run: |
+          mkdir -p dist
+          tar -czf dist/m18c-linux-x64.tar.gz \
+            -C app/build/linux/x64/release/bundle .
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: dist/m18c-linux-x64.tar.gz
+          if-no-files-found: error
+
   android:
     name: Android APK (arm64)
     runs-on: ubuntu-latest
@@ -155,4 +173,51 @@ jobs:
 
       - name: Build APK
         working-directory: app
-        run: flutter build apk --debug --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Package Android release
+        run: |
+          mkdir -p dist
+          cp app/build/app/outputs/flutter-apk/app-release.apk \
+            dist/m18c-android-arm64.apk
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: dist/m18c-android-arm64.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [flutter-linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${GITHUB_RUN_NUMBER}"
+          notes='很高兴发布更新！
+
+          m18c - 18Comic（JM）阅读和多线程下载器，Flutter M3 界面与 Rust 核心，适用于 Android 和 Linux'
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          else
+            gh release create "$tag" dist/* \
+              --title "m18c build #${GITHUB_RUN_NUMBER}" \
+              --notes "$notes" \
+              --prerelease \
+              --target "${GITHUB_SHA}"
+          fi
