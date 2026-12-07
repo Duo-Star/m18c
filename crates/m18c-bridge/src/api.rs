@@ -271,6 +271,14 @@ pub struct LibraryComicDto {
     pub path: String,
 }
 
+/// Result of deleting local library content.
+#[derive(Debug, Clone, Copy)]
+pub struct DeleteReportDto {
+    pub chapters: u32,
+    pub comics: u32,
+    pub bytes: u64,
+}
+
 /// One exported CBZ file.
 #[derive(Debug, Clone)]
 pub struct ExportReportDto {
@@ -902,6 +910,33 @@ pub fn scan_library() -> anyhow::Result<Vec<LibraryComicDto>> {
     Ok(comics.into_iter().map(library_comic_dto).collect())
 }
 
+/// Delete selected chapters from a downloaded comic.
+pub fn delete_library_chapters(
+    comic_id: i64,
+    chapter_ids: Vec<i64>,
+    delete_exports: bool,
+) -> anyhow::Result<DeleteReportDto> {
+    let report = m18c_infra::library::delete_chapters(comic_id, &chapter_ids, delete_exports)?;
+    Ok(delete_report_dto(report))
+}
+
+/// Delete downloaded comics.
+pub fn delete_library_comics(
+    comic_ids: Vec<i64>,
+    delete_exports: bool,
+) -> anyhow::Result<DeleteReportDto> {
+    let report = m18c_infra::library::delete_comics(&comic_ids, delete_exports)?;
+    Ok(delete_report_dto(report))
+}
+
+fn delete_report_dto(report: m18c_infra::library::DeleteReport) -> DeleteReportDto {
+    DeleteReportDto {
+        chapters: report.chapters,
+        comics: report.comics,
+        bytes: report.bytes,
+    }
+}
+
 fn library_comic_dto(comic: m18c_infra::library::LibraryComic) -> LibraryComicDto {
     LibraryComicDto {
         comic_id: comic.comic_id,
@@ -1059,6 +1094,21 @@ pub fn resume_download(id: i64) -> bool {
 /// Remove a download and its partial files.
 pub fn remove_download(id: i64) -> bool {
     DownloadManager::global().remove(id)
+}
+
+/// Pause several downloads, writing the queue snapshot once.
+pub fn pause_downloads(ids: Vec<i64>) -> u32 {
+    DownloadManager::global().pause_many(&ids)
+}
+
+/// Resume or retry several downloads, writing the queue snapshot once.
+pub fn resume_downloads(ids: Vec<i64>) -> u32 {
+    DownloadManager::global().resume_many(&ids)
+}
+
+/// Remove several downloads and their partial files.
+pub fn remove_downloads(ids: Vec<i64>) -> u32 {
+    DownloadManager::global().remove_many(&ids)
 }
 
 /// Push download snapshots to Flutter whenever progress or state changes.

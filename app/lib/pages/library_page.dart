@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/selection_bar.dart';
 import 'package:share_plus/share_plus.dart';
 
 class LibraryPage extends StatefulWidget {
@@ -21,6 +22,8 @@ class _LibraryPageState extends State<LibraryPage> {
   String? _error;
   bool _loading = true;
   int _tab = 0;
+  bool _selecting = false;
+  final _selectedChapters = <(int comicId, int chapterId)>{};
 
   @override
   void initState() {
@@ -125,9 +128,44 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ],
             selected: {_tab},
-            onSelectionChanged: (selected) =>
-                setState(() => _tab = selected.first),
+            onSelectionChanged: (selected) => setState(() {
+              _tab = selected.first;
+              if (_tab == 1) {
+                _selectedChapters.clear();
+                _selecting = false;
+              }
+            }),
           ),
+          if (_tab == 0 && _selecting) ...[
+            const SizedBox(height: 10),
+            SelectionBar(
+              count: _selectedChapters.length,
+              onClose: _exitSelection,
+              onSelectAll: _selectAllChapters,
+              actions: [
+                PopupMenuButton<String>(
+                  tooltip: strings.t('Export selected', '导出所选'),
+                  onSelected: _exportSelected,
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: 'cbz',
+                      child: Text(strings.t('Export CBZ', '导出 CBZ')),
+                    ),
+                    PopupMenuItem(
+                      value: 'pdf',
+                      child: Text(strings.t('Export PDF', '导出 PDF')),
+                    ),
+                  ],
+                  icon: const Icon(Icons.archive_outlined),
+                ),
+                IconButton(
+                  tooltip: strings.t('Delete selected', '删除所选'),
+                  onPressed: _deleteSelected,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           if (_error != null)
             Card(
@@ -147,7 +185,14 @@ class _LibraryPageState extends State<LibraryPage> {
               _EmptyLibrary(strings: strings)
             else
               for (final comic in _comics) ...[
-                _LibraryComicCard(comic: comic),
+                _LibraryComicCard(
+                  comic: comic,
+                  selecting: _selecting,
+                  isSelected: (chapter) => _isChapterSelected(comic, chapter),
+                  isComicSelected: _isComicSelected(comic),
+                  onToggleChapter: (chapter) => _toggleChapter(comic, chapter),
+                  onToggleComic: () => _toggleComic(comic),
+                ),
                 const SizedBox(height: 12),
               ]
           else
@@ -163,6 +208,235 @@ class _LibraryPageState extends State<LibraryPage> {
       if (comic.comicId == comicId) return comic;
     }
     return null;
+  }
+
+  bool _isChapterSelected(LibraryComicDto comic, LibraryChapterDto chapter) {
+    return _selectedChapters.contains((
+      comic.comicId.toInt(),
+      chapter.chapterId.toInt(),
+    ));
+  }
+
+  bool _isComicSelected(LibraryComicDto comic) {
+    return comic.chapters.isNotEmpty &&
+        comic.chapters.every((chapter) => _isChapterSelected(comic, chapter));
+  }
+
+  void _toggleChapter(LibraryComicDto comic, LibraryChapterDto chapter) {
+    final key = (comic.comicId.toInt(), chapter.chapterId.toInt());
+    setState(() {
+      if (!_selectedChapters.add(key)) _selectedChapters.remove(key);
+      _selecting = _selectedChapters.isNotEmpty;
+    });
+  }
+
+  void _toggleComic(LibraryComicDto comic) {
+    final selected = _isComicSelected(comic);
+    setState(() {
+      for (final chapter in comic.chapters) {
+        final key = (comic.comicId.toInt(), chapter.chapterId.toInt());
+        if (selected) {
+          _selectedChapters.remove(key);
+        } else {
+          _selectedChapters.add(key);
+        }
+      }
+      _selecting = _selectedChapters.isNotEmpty;
+    });
+  }
+
+  void _selectAllChapters() {
+    setState(() {
+      for (final comic in _comics) {
+        for (final chapter in comic.chapters) {
+          _selectedChapters.add((
+            comic.comicId.toInt(),
+            chapter.chapterId.toInt(),
+          ));
+        }
+      }
+      _selecting = _selectedChapters.isNotEmpty;
+    });
+  }
+
+  void _exitSelection() {
+    setState(() {
+      _selectedChapters.clear();
+      _selecting = false;
+    });
+  }
+
+  Map<int, List<int>> _selectedByComic() {
+    final grouped = <int, List<int>>{};
+    for (final (comicId, chapterId) in _selectedChapters) {
+      grouped.putIfAbsent(comicId, () => []).add(chapterId);
+    }
+    return grouped;
+  }
+
+  Future<String> _skipMode() async {
+    try {
+      final settings = await loadSettings();
+      return settings.export_.skipMode;
+    } catch (_) {
+      return 'skip';
+    }
+  }
+
+  Future<T> _withBusy<T>(
+    BuildContext context,
+    Future<T> Function() action,
+  ) async {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+    );
+    try {
+      return await action();
+    } finally {
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+  }
+
+  Future<void> _exportSelected(String format) async {
+    if (_selectedChapters.isEmpty) return;
+    final strings = AppStrings.of(context);
+    final grouped = _selectedByComic();
+    try {
+      final mode = await _skipMode();
+      if (!mounted) return;
+      var exported = 0;
+      var skipped = 0;
+      var failed = 0;
+      await _withBusy(context, () async {
+        for (final entry in grouped.entries) {
+          final result = await exportComic(
+            comicId: entry.key,
+            chapterIds: Int64List.fromList(entry.value),
+            format: format,
+            skipExisting: mode != 'overwrite',
+          );
+          exported += result.reports.where((report) => !report.skipped).length;
+          skipped += result.reports.where((report) => report.skipped).length;
+          failed += result.failures.length;
+        }
+        return null;
+      });
+      if (!mounted) return;
+      _exitSelection();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t(
+              'Exported $exported, skipped $skipped, failed $failed.',
+              '已导出 $exported 个，跳过 $skipped 个，失败 $failed 个。',
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.t('Export failed: $error', '导出失败：$error')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteSelected() async {
+    if (_selectedChapters.isEmpty) return;
+    final strings = AppStrings.of(context);
+    var deleteExports = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(strings.t('Delete local files?', '删除本地文件？')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                strings.t(
+                  'Selected chapters and their downloaded pages will be removed.',
+                  '所选章节及其已下载页面将被删除。',
+                ),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.t('Also delete exports', '同时删除导出文件')),
+                value: deleteExports,
+                onChanged: (value) =>
+                    setDialogState(() => deleteExports = value ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(strings.t('Cancel', '取消')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(strings.t('Delete', '删除')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    if (!mounted) return;
+
+    final grouped = _selectedByComic();
+    try {
+      var chapters = 0;
+      var comics = 0;
+      var bytes = BigInt.zero;
+      await _withBusy(context, () async {
+        for (final entry in grouped.entries) {
+          final report = await deleteLibraryChapters(
+            comicId: entry.key,
+            chapterIds: Int64List.fromList(entry.value),
+            deleteExports: deleteExports,
+          );
+          chapters += report.chapters;
+          comics += report.comics;
+          bytes += report.bytes;
+        }
+        return null;
+      });
+      if (!mounted) return;
+      _exitSelection();
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t(
+              'Deleted $chapters chapter(s) from $comics comic(s) · ${_formatBytes(bytes)}.',
+              '已删除 $chapters 个章节、$comics 部漫画 · ${_formatBytes(bytes)}。',
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.t('Delete failed: $error', '删除失败：$error')),
+        ),
+      );
+    }
   }
 
   Widget _buildHistory(AppStrings strings, ThemeData theme) {
@@ -205,9 +479,8 @@ class _LibraryPageState extends State<LibraryPage> {
       });
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -220,7 +493,7 @@ class _LibraryPageState extends State<LibraryPage> {
         content: Text(
           strings.t(
             'Reading progress for every chapter will be removed. '
-            'Downloaded files stay on disk.',
+                'Downloaded files stay on disk.',
             '所有章节的阅读进度将被删除，已下载的文件不会删除。',
           ),
         ),
@@ -243,9 +516,8 @@ class _LibraryPageState extends State<LibraryPage> {
       setState(() => _history = const []);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -254,9 +526,21 @@ class _LibraryPageState extends State<LibraryPage> {
 }
 
 class _LibraryComicCard extends StatelessWidget {
-  const _LibraryComicCard({required this.comic});
+  const _LibraryComicCard({
+    required this.comic,
+    required this.selecting,
+    required this.isSelected,
+    required this.isComicSelected,
+    required this.onToggleChapter,
+    required this.onToggleComic,
+  });
 
   final LibraryComicDto comic;
+  final bool selecting;
+  final bool Function(LibraryChapterDto chapter) isSelected;
+  final bool isComicSelected;
+  final ValueChanged<LibraryChapterDto> onToggleChapter;
+  final VoidCallback onToggleComic;
 
   Future<String> _skipMode() async {
     try {
@@ -314,10 +598,7 @@ class _LibraryComicCard extends StatelessWidget {
           builder: (dialogContext) => AlertDialog(
             title: Text(strings.t('File already exists', '文件已存在')),
             content: Text(
-              strings.t(
-                'Overwrite the existing export?',
-                '是否覆盖已有导出文件？',
-              ),
+              strings.t('Overwrite the existing export?', '是否覆盖已有导出文件？'),
             ),
             actions: [
               TextButton(
@@ -352,9 +633,7 @@ class _LibraryComicCard extends StatelessWidget {
               report.skipped
                   ? 'Already exported: ${report.path}'
                   : 'Exported to ${report.path}',
-              report.skipped
-                  ? '已导出过：${report.path}'
-                  : '已导出到 ${report.path}',
+              report.skipped ? '已导出过：${report.path}' : '已导出到 ${report.path}',
             ),
           ),
           action: Platform.isAndroid
@@ -376,9 +655,7 @@ class _LibraryComicCard extends StatelessWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            strings.t('Export failed: $error', '导出失败：$error'),
-          ),
+          content: Text(strings.t('Export failed: $error', '导出失败：$error')),
         ),
       );
     }
@@ -399,8 +676,7 @@ class _LibraryComicCard extends StatelessWidget {
         ),
       );
       if (!context.mounted) return;
-      final exported =
-          result.reports.where((report) => !report.skipped).length;
+      final exported = result.reports.where((report) => !report.skipped).length;
       final skipped = result.reports.length - exported;
       final message = result.failures.isEmpty
           ? strings.t(
@@ -411,16 +687,13 @@ class _LibraryComicCard extends StatelessWidget {
               'Exported $exported, skipped $skipped, failed ${result.failures.length}.',
               '已导出 $exported 个，跳过 $skipped 个，失败 ${result.failures.length} 个。',
             );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            strings.t('Export failed: $error', '导出失败：$error'),
-          ),
+          content: Text(strings.t('Export failed: $error', '导出失败：$error')),
         ),
       );
     }
@@ -437,9 +710,16 @@ class _LibraryComicCard extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
+      color: selecting && isComicSelected ? scheme.secondaryContainer : null,
       child: ExpansionTile(
         shape: const Border(),
         collapsedShape: const Border(),
+        trailing: selecting
+            ? Checkbox(
+                value: isComicSelected,
+                onChanged: (_) => onToggleComic(),
+              )
+            : null,
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: SizedBox(
@@ -467,7 +747,7 @@ class _LibraryComicCard extends StatelessWidget {
           ),
         ),
         children: [
-          if (comic.chapters.any((chapter) => chapter.completed))
+          if (!selecting && comic.chapters.any((chapter) => chapter.completed))
             Align(
               alignment: Alignment.centerRight,
               child: Wrap(
@@ -489,12 +769,20 @@ class _LibraryComicCard extends StatelessWidget {
           for (final chapter in comic.chapters)
             ListTile(
               dense: true,
-              leading: Icon(
-                chapter.completed
-                    ? Icons.check_circle_outline
-                    : Icons.incomplete_circle,
-                color: chapter.completed ? scheme.primary : scheme.outline,
-              ),
+              selected: selecting && isSelected(chapter),
+              leading: selecting
+                  ? Checkbox(
+                      value: isSelected(chapter),
+                      onChanged: (_) => onToggleChapter(chapter),
+                    )
+                  : Icon(
+                      chapter.completed
+                          ? Icons.check_circle_outline
+                          : Icons.incomplete_circle,
+                      color: chapter.completed
+                          ? scheme.primary
+                          : scheme.outline,
+                    ),
               title: Text(
                 chapter.title.isEmpty
                     ? 'Chapter ${chapter.chapterId}'
@@ -508,30 +796,37 @@ class _LibraryComicCard extends StatelessWidget {
                   '${chapter.downloaded}/${chapter.pages} 页',
                 ),
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PopupMenuButton<String>(
-                    tooltip: strings.t('Export', '导出'),
-                    enabled: chapter.completed,
-                    onSelected: (format) =>
-                        _exportChapter(context, chapter, format),
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: 'cbz',
-                        child: Text(strings.t('Export CBZ', '导出 CBZ')),
-                      ),
-                      PopupMenuItem(
-                        value: 'pdf',
-                        child: Text(strings.t('Export PDF', '导出 PDF')),
-                      ),
-                    ],
-                    icon: const Icon(Icons.archive_outlined, size: 20),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
+              trailing: selecting
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PopupMenuButton<String>(
+                          tooltip: strings.t('Export', '导出'),
+                          enabled: chapter.completed,
+                          onSelected: (format) =>
+                              _exportChapter(context, chapter, format),
+                          itemBuilder: (context) => [
+                            PopupMenuItem(
+                              value: 'cbz',
+                              child: Text(strings.t('Export CBZ', '导出 CBZ')),
+                            ),
+                            PopupMenuItem(
+                              value: 'pdf',
+                              child: Text(strings.t('Export PDF', '导出 PDF')),
+                            ),
+                          ],
+                          icon: const Icon(Icons.archive_outlined, size: 20),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+              onLongPress: () => onToggleChapter(chapter),
               onTap: () {
+                if (selecting) {
+                  onToggleChapter(chapter);
+                  return;
+                }
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => ChapterReaderPage(
@@ -606,9 +901,8 @@ class _EmptyLibrary extends StatelessWidget {
               '下载漫画后，可以在这里离线阅读。',
             ),
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -783,14 +1077,10 @@ class _EmptyHistory extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            strings.t(
-              'Chapters you read will appear here.',
-              '读过的章节会显示在这里。',
-            ),
+            strings.t('Chapters you read will appear here.', '读过的章节会显示在这里。'),
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),

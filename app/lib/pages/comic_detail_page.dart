@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/selection_bar.dart';
 
 class ComicDetailPage extends StatefulWidget {
   const ComicDetailPage({
@@ -26,6 +27,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   bool _loading = true;
   bool _queueing = false;
   bool _favorite = false;
+  bool _selectingChapters = false;
+  final _selectedChapters = <int>{};
 
   @override
   void initState() {
@@ -79,10 +82,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppStrings.of(context).t(
-              'Could not queue download: $error',
-              '加入下载失败：$error',
-            ),
+            AppStrings.of(context)
+                .t('Could not queue download: $error', '加入下载失败：$error'),
           ),
         ),
       );
@@ -91,7 +92,10 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     }
   }
 
-  Future<void> _downloadChapter(ComicDetailDto comic, ChapterDto chapter) async {
+  Future<void> _downloadChapter(
+    ComicDetailDto comic,
+    ChapterDto chapter,
+  ) async {
     try {
       await enqueueChapterDownload(
         comicId: comic.id,
@@ -104,10 +108,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppStrings.of(context).t(
-              'Queued ${chapter.title}.',
-              '已加入下载：${chapter.title}。',
-            ),
+            AppStrings.of(context)
+                .t('Queued ${chapter.title}.', '已加入下载：${chapter.title}。'),
           ),
         ),
       );
@@ -116,13 +118,70 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppStrings.of(context).t(
-              'Could not queue chapter: $error',
-              '加入章节下载失败：$error',
-            ),
+            AppStrings.of(context)
+                .t('Could not queue chapter: $error', '加入章节下载失败：$error'),
           ),
         ),
       );
+    }
+  }
+
+  void _toggleChapterSelection(int chapterId) {
+    setState(() {
+      if (!_selectedChapters.add(chapterId)) {
+        _selectedChapters.remove(chapterId);
+      }
+      _selectingChapters = _selectedChapters.isNotEmpty;
+    });
+  }
+
+  void _selectAllChapters(ComicDetailDto comic) {
+    setState(() {
+      _selectedChapters
+        ..clear()
+        ..addAll(comic.chapters.map((chapter) => chapter.id.toInt()));
+      _selectingChapters = _selectedChapters.isNotEmpty;
+    });
+  }
+
+  void _exitChapterSelection() {
+    setState(() {
+      _selectedChapters.clear();
+      _selectingChapters = false;
+    });
+  }
+
+  Future<void> _downloadSelected(ComicDetailDto comic) async {
+    if (_selectedChapters.isEmpty) return;
+    setState(() => _queueing = true);
+    try {
+      final ids = await enqueueComicDownload(
+        comicId: comic.id,
+        chapterIds: Int64List.fromList(_selectedChapters.toList()),
+      );
+      if (!mounted) return;
+      _exitChapterSelection();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppStrings.of(
+              context,
+            ).t('Queued ${ids.length} chapter(s).', '已加入 ${ids.length} 个章节。'),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppStrings.of(context)
+                .t('Could not queue chapters: $error', '加入章节下载失败：$error'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _queueing = false);
     }
   }
 
@@ -152,7 +211,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final title = _comic?.name ??
+    final title =
+        _comic?.name ??
         widget.initialName ??
         strings.t('Comic ${widget.comicId}', '漫画 ${widget.comicId}');
     return Scaffold(
@@ -161,8 +221,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         actions: [
           IconButton(
             tooltip: strings.t('Favorite', '收藏'),
-            onPressed:
-                _comic == null ? null : _toggleFavorite,
+            onPressed: _comic == null ? null : _toggleFavorite,
             icon: Icon(
               _favorite ? Icons.favorite : Icons.favorite_border,
               color: _favorite ? Theme.of(context).colorScheme.primary : null,
@@ -262,15 +321,33 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
             trailing: '${comic.chapters.length}',
           ),
           const SizedBox(height: 8),
+          if (_selectingChapters) ...[
+            SelectionBar(
+              count: _selectedChapters.length,
+              onClose: _exitChapterSelection,
+              onSelectAll: () => _selectAllChapters(comic),
+              actions: [
+                IconButton(
+                  tooltip: strings.t('Download selected', '下载所选'),
+                  onPressed: _queueing ? null : () => _downloadSelected(comic),
+                  icon: _queueing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.download_outlined),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           if (comic.chapters.isEmpty)
             Card(
               child: ListTile(
                 leading: const Icon(Icons.info_outline),
                 title: Text(
-                  strings.t(
-                    'No chapters returned by the API',
-                    '接口没有返回章节',
-                  ),
+                  strings.t('No chapters returned by the API', '接口没有返回章节'),
                 ),
               ),
             )
@@ -278,10 +355,17 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
             for (final chapter in comic.chapters)
               Card(
                 clipBehavior: Clip.antiAlias,
+                color: _selectedChapters.contains(chapter.id.toInt())
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : null,
                 child: ListTile(
-                  leading: CircleAvatar(
-                    child: Text('${chapter.order}'),
-                  ),
+                  leading: _selectingChapters
+                      ? Checkbox(
+                          value: _selectedChapters.contains(chapter.id.toInt()),
+                          onChanged: (_) =>
+                              _toggleChapterSelection(chapter.id.toInt()),
+                        )
+                      : CircleAvatar(child: Text('${chapter.order}')),
                   title: Text(
                     chapter.title,
                     maxLines: 1,
@@ -293,18 +377,29 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                       '章节 ID ${chapter.id}',
                     ),
                   ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: strings.t('Download chapter', '下载章节'),
-                        onPressed: () => _downloadChapter(comic, chapter),
-                        icon: const Icon(Icons.download_outlined, size: 20),
-                      ),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
+                  trailing: _selectingChapters
+                      ? null
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: strings.t('Download chapter', '下载章节'),
+                              onPressed: () => _downloadChapter(comic, chapter),
+                              icon: const Icon(
+                                Icons.download_outlined,
+                                size: 20,
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                  onLongPress: () =>
+                      _toggleChapterSelection(chapter.id.toInt()),
                   onTap: () {
+                    if (_selectingChapters) {
+                      _toggleChapterSelection(chapter.id.toInt());
+                      return;
+                    }
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => ChapterReaderPage(
@@ -449,16 +544,17 @@ class _Header extends StatelessWidget {
             runSpacing: 6,
             children: [
               for (final tag in comic.tags)
-                Chip(
-                  label: Text(tag),
-                  visualDensity: VisualDensity.compact,
-                ),
+                Chip(label: Text(tag), visualDensity: VisualDensity.compact),
             ],
           ),
         const SizedBox(height: 12),
         Row(
           children: [
-            Icon(Icons.menu_book_outlined, size: 18, color: scheme.onSurfaceVariant),
+            Icon(
+              Icons.menu_book_outlined,
+              size: 18,
+              color: scheme.onSurfaceVariant,
+            ),
             const SizedBox(width: 6),
             Text(
               strings.t(

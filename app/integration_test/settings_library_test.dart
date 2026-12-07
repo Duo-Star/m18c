@@ -137,5 +137,27 @@ void main() {
 
     expect(find.byType(ChapterReaderPage), findsOneWidget);
     expect(find.text('加载章节失败'), findsNothing);
+
+    Navigator.of(tester.element(find.byType(ChapterReaderPage))).pop();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    await tester.longPress(find.text('Fixture Chapter').last);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('删除本地文件？'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+
+    expect(await comicDir.exists(), isFalse);
+    expect(find.textContaining(_comicName), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.download_outlined).last);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    // Deleting the chapter also removed its matching download job.
+    expect(find.text('还没有下载任务'), findsOneWidget);
   });
 }

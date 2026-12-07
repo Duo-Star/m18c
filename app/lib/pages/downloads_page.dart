@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/selection_bar.dart';
 
 /// Queue, progress and controls for chapter downloads.
 class DownloadsPage extends StatefulWidget {
@@ -17,6 +19,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
   List<DownloadJobDto> _jobs = const [];
   String? _error;
   bool _loading = true;
+  bool _selecting = false;
+  final _selected = <int>{};
 
   @override
   void initState() {
@@ -29,6 +33,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
           _jobs = event.jobs;
           _loading = false;
           _error = null;
+          final alive = event.jobs.map((job) => job.id).toSet();
+          _selected.removeWhere((id) => !alive.contains(id));
+          if (_selected.isEmpty) _selecting = false;
         });
       },
       onError: (Object error) {
@@ -73,18 +80,91 @@ class _DownloadsPageState extends State<DownloadsPage> {
       ok = await action();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$failureMessage $error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$failureMessage $error')));
       return;
     }
     if (!mounted) return;
     if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failureMessage)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failureMessage)));
     }
     await _load();
+  }
+
+  void _toggleSelection(int id) {
+    setState(() {
+      if (!_selected.add(id)) _selected.remove(id);
+      _selecting = _selected.isNotEmpty;
+    });
+  }
+
+  void _selectAll() {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(_jobs.map((job) => job.id));
+      _selecting = _selected.isNotEmpty;
+    });
+  }
+
+  void _exitSelection() {
+    setState(() {
+      _selected.clear();
+      _selecting = false;
+    });
+  }
+
+  Future<void> _runBatch(
+    Future<int> Function(Int64List ids) action,
+    String Function(int count) message,
+  ) async {
+    final ids = _selected.toList(growable: false);
+    if (ids.isEmpty) return;
+    try {
+      final count = await action(Int64List.fromList(ids));
+      if (!mounted) return;
+      _exitSelection();
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message(count))));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _removeSelected() async {
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.t('Remove downloads?', '删除下载任务？')),
+        content: Text(
+          strings.t(
+            'Selected tasks and their partial files will be deleted.',
+            '所选任务及其未完成文件将被删除。',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.t('Cancel', '取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.t('Remove', '删除')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _runBatch(
+      (ids) => removeDownloads(ids: ids),
+      (count) => strings.t('Removed $count task(s).', '已删除 $count 个任务。'),
+    );
   }
 
   @override
@@ -135,6 +215,63 @@ class _DownloadsPageState extends State<DownloadsPage> {
               ),
             ],
           ),
+          if (_selecting) ...[
+            const SizedBox(height: 12),
+            SelectionBar(
+              count: _selected.length,
+              onClose: _exitSelection,
+              onSelectAll: _selectAll,
+              actions: [
+                IconButton(
+                  tooltip: strings.t('Pause', '暂停'),
+                  onPressed:
+                      _selected.any(
+                        (id) => _jobs.any(
+                          (job) =>
+                              job.id == id &&
+                              (job.status == 'running' ||
+                                  job.status == 'queued'),
+                        ),
+                      )
+                      ? () => _runBatch(
+                          (ids) => pauseDownloads(ids: ids),
+                          (count) => strings.t(
+                            'Paused $count task(s).',
+                            '已暂停 $count 个任务。',
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.pause_circle_outline),
+                ),
+                IconButton(
+                  tooltip: strings.t('Resume', '继续'),
+                  onPressed:
+                      _selected.any(
+                        (id) => _jobs.any(
+                          (job) =>
+                              job.id == id &&
+                              (job.status == 'paused' ||
+                                  job.status == 'failed'),
+                        ),
+                      )
+                      ? () => _runBatch(
+                          (ids) => resumeDownloads(ids: ids),
+                          (count) => strings.t(
+                            'Resumed $count task(s).',
+                            '已继续 $count 个任务。',
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.play_arrow),
+                ),
+                IconButton(
+                  tooltip: strings.t('Remove', '删除'),
+                  onPressed: _removeSelected,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
           if (_error != null)
             Card(
@@ -155,6 +292,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
             for (final job in jobs) ...[
               _DownloadCard(
                 job: job,
+                selecting: _selecting,
+                selected: _selected.contains(job.id),
+                onTap: _selecting ? () => _toggleSelection(job.id) : null,
+                onLongPress: () => _toggleSelection(job.id),
                 onPause: job.status == 'running' || job.status == 'queued'
                     ? () => _action(
                         () => pauseDownload(id: job.id),
@@ -164,7 +305,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 onResume: job.status == 'paused'
                     ? () => _action(
                         () => resumeDownload(id: job.id),
-                        strings.t('Could not resume this download.', '无法继续该下载。'),
+                        strings.t(
+                          'Could not resume this download.',
+                          '无法继续该下载。',
+                        ),
                       )
                     : job.status == 'failed'
                     ? () => _action(
@@ -189,12 +333,20 @@ class _DownloadsPageState extends State<DownloadsPage> {
 class _DownloadCard extends StatelessWidget {
   const _DownloadCard({
     required this.job,
+    required this.selecting,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
     required this.onPause,
     required this.onResume,
     required this.onRemove,
   });
 
   final DownloadJobDto job;
+  final bool selecting;
+  final bool selected;
+  final VoidCallback? onTap;
+  final VoidCallback onLongPress;
   final VoidCallback? onPause;
   final VoidCallback? onResume;
   final VoidCallback onRemove;
@@ -207,134 +359,149 @@ class _DownloadCard extends StatelessWidget {
     final progress = job.total <= 0
         ? null
         : (job.downloaded / job.total).clamp(0.0, 1.0);
-    final percent = job.total <= 0
-        ? ''
-        : '${(progress! * 100).round()}%';
+    final percent = job.total <= 0 ? '' : '${(progress! * 100).round()}%';
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        job.comicName.isEmpty
-                            ? strings.t(
-                                'Comic ${job.comicId}',
-                                '漫画 ${job.comicId}',
-                              )
-                            : job.comicName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium,
+      color: selected ? scheme.secondaryContainer : null,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (selecting)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Checkbox(
+                        value: selected,
+                        onChanged: (_) => onTap?.call(),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        job.chapterTitle.isEmpty
-                            ? strings.t(
-                                'chapter ${job.chapterId}',
-                                '章节 ${job.chapterId}',
-                              )
-                            : job.chapterTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          job.comicName.isEmpty
+                              ? strings.t(
+                                  'Comic ${job.comicId}',
+                                  '漫画 ${job.comicId}',
+                                )
+                              : job.comicName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          job.chapterTitle.isEmpty
+                              ? strings.t(
+                                  'chapter ${job.chapterId}',
+                                  '章节 ${job.chapterId}',
+                                )
+                              : job.chapterTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                _StatusChip(status: job.status),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: job.status == 'completed' ? 1 : progress,
-                minHeight: 6,
-                backgroundColor: scheme.surfaceContainerHighest,
+                  const SizedBox(width: 12),
+                  _StatusChip(status: job.status),
+                ],
               ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Text(
-                  job.total <= 0
-                      ? strings.t('preparing…', '准备中…')
-                      : strings.t(
-                          '${job.downloaded} / ${job.total} pages',
-                          '${job.downloaded} / ${job.total} 页',
-                        ),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: job.status == 'completed' ? 1 : progress,
+                  minHeight: 6,
+                  backgroundColor: scheme.surfaceContainerHighest,
                 ),
-                if (percent.isNotEmpty) ...[
-                  const SizedBox(width: 8),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
                   Text(
-                    percent,
+                    job.total <= 0
+                        ? strings.t('preparing…', '准备中…')
+                        : strings.t(
+                            '${job.downloaded} / ${job.total} pages',
+                            '${job.downloaded} / ${job.total} 页',
+                          ),
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ],
-                if (job.status == 'running' &&
-                    job.speedBps > BigInt.zero) ...[
-                  const SizedBox(width: 10),
-                  Text(
-                    '${_formatSpeed(job.speedBps)} · ${_formatEta(job.etaSecs)}',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.primary,
+                  if (percent.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      percent,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
-                const Spacer(),
-                if (onPause != null)
-                  IconButton(
-                    tooltip: strings.t('Pause', '暂停'),
-                    onPressed: onPause,
-                    icon: const Icon(Icons.pause_circle_outline),
-                  ),
-                if (onResume != null)
-                  IconButton(
-                    tooltip: job.status == 'failed'
-                        ? strings.t('Retry', '重试')
-                        : strings.t('Resume', '继续'),
-                    onPressed: onResume,
-                    icon: Icon(
-                      job.status == 'failed' ? Icons.refresh : Icons.play_arrow,
+                  ],
+                  if (job.status == 'running' &&
+                      job.speedBps > BigInt.zero) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      '${_formatSpeed(job.speedBps)} · ${_formatEta(job.etaSecs)}',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.primary,
+                      ),
                     ),
+                  ],
+                  const Spacer(),
+                  if (!selecting) ...[
+                    if (onPause != null)
+                      IconButton(
+                        tooltip: strings.t('Pause', '暂停'),
+                        onPressed: onPause,
+                        icon: const Icon(Icons.pause_circle_outline),
+                      ),
+                    if (onResume != null)
+                      IconButton(
+                        tooltip: job.status == 'failed'
+                            ? strings.t('Retry', '重试')
+                            : strings.t('Resume', '继续'),
+                        onPressed: onResume,
+                        icon: Icon(
+                          job.status == 'failed'
+                              ? Icons.refresh
+                              : Icons.play_arrow,
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: strings.t('Remove', '删除'),
+                      onPressed: onRemove,
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ],
+              ),
+              if (job.error.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  job.error,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
                   ),
-                IconButton(
-                  tooltip: strings.t('Remove', '删除'),
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.delete_outline),
                 ),
               ],
-            ),
-            if (job.error.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                job.error,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.error,
-                ),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -402,9 +569,8 @@ class _StatusChip extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: foreground,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: foreground),
           ),
         ],
       ),
@@ -448,16 +614,14 @@ class _EmptyDownloads extends StatelessWidget {
               '打开漫画并点击下载按钮。',
             ),
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),
     );
   }
 }
-
 
 String _formatSpeed(BigInt bytesPerSecond) {
   final value = bytesPerSecond.toDouble();

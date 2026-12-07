@@ -1,11 +1,13 @@
 //! Local library scanning and offline reading helpers.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
-use crate::download::{ChapterManifest, ChapterManifestEntry, ComicManifest};
-use crate::{JmError, settings};
+use crate::download::{ChapterManifest, ChapterManifestEntry, ComicManifest, DownloadManager};
+use crate::{JmError, settings, storage};
 
 /// One downloaded comic.
 #[derive(Debug, Clone)]
@@ -41,6 +43,187 @@ pub struct LocalChapter {
     pub title: String,
     pub images: Vec<String>,
     pub completed: bool,
+}
+
+/// Result of deleting local library content.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeleteReport {
+    pub chapters: u32,
+    pub comics: u32,
+    pub bytes: u64,
+}
+
+/// Delete selected chapters from one downloaded comic.
+pub fn delete_chapters(
+    comic_id: i64,
+    chapter_ids: &[i64],
+    delete_exports: bool,
+) -> Result<DeleteReport, JmError> {
+    let root = settings::Settings::load()?.download_root()?;
+    delete_chapters_from(&root, comic_id, chapter_ids, delete_exports)
+}
+
+/// Delete selected chapters from an explicit download root.
+pub fn delete_chapters_from(
+    root: &Path,
+    comic_id: i64,
+    chapter_ids: &[i64],
+    delete_exports: bool,
+) -> Result<DeleteReport, JmError> {
+    let mut report = DeleteReport::default();
+    if comic_id <= 0 {
+        return Ok(report);
+    }
+    let targets: HashSet<i64> = chapter_ids.iter().copied().filter(|id| *id > 0).collect();
+    if targets.is_empty() {
+        return Ok(report);
+    }
+
+    let comic_dir = root.join(comic_id.to_string());
+    let Some(mut comic) = read_json::<ComicManifest>(&comic_dir.join("comic.json")) else {
+        return Ok(report);
+    };
+
+    // Read sizes and recorded exports before a download job can remove the dir.
+    for chapter in comic
+        .chapters
+        .iter()
+        .filter(|chapter| targets.contains(&chapter.id))
+    {
+        let chapter_dir = comic_dir.join(chapter.id.to_string());
+        report.bytes = report.bytes.saturating_add(directory_size(&chapter_dir));
+        if delete_exports {
+            delete_chapter_exports(&chapter_dir, root);
+        }
+    }
+
+    // Stop queued/running workers before touching their output directories.
+    let manager = DownloadManager::global();
+    let job_ids: Vec<i64> = manager
+        .list()
+        .into_iter()
+        .filter(|job| job.comic_id == comic_id && targets.contains(&job.chapter_id))
+        .map(|job| job.id)
+        .collect();
+    manager.remove_many(&job_ids);
+
+    for chapter in comic
+        .chapters
+        .iter()
+        .filter(|chapter| targets.contains(&chapter.id))
+    {
+        let chapter_dir = comic_dir.join(chapter.id.to_string());
+        if chapter_dir.is_dir() {
+            remove_dir_if_exists(&chapter_dir)?;
+            report.chapters = report.chapters.saturating_add(1);
+        }
+    }
+
+    let before = comic.chapters.len();
+    comic
+        .chapters
+        .retain(|chapter| !targets.contains(&chapter.id));
+    if comic.chapters.len() == before {
+        return Ok(report);
+    }
+    comic.updated_at = now_unix();
+
+    if comic.chapters.is_empty() {
+        report.bytes = report.bytes.saturating_add(directory_size(&comic_dir));
+        if comic_dir.is_dir() {
+            remove_dir_if_exists(&comic_dir)?;
+            report.comics = 1;
+        }
+    } else {
+        write_json(&comic_dir.join("comic.json"), &comic)?;
+    }
+
+    Ok(report)
+}
+
+/// Delete entire downloaded comics.
+pub fn delete_comics(comic_ids: &[i64], delete_exports: bool) -> Result<DeleteReport, JmError> {
+    let root = settings::Settings::load()?.download_root()?;
+    delete_comics_from(&root, comic_ids, delete_exports)
+}
+
+/// Delete entire comics from an explicit download root.
+pub fn delete_comics_from(
+    root: &Path,
+    comic_ids: &[i64],
+    delete_exports: bool,
+) -> Result<DeleteReport, JmError> {
+    let mut report = DeleteReport::default();
+    let mut seen = HashSet::new();
+    let manager = DownloadManager::global();
+
+    for comic_id in comic_ids.iter().copied().filter(|id| *id > 0) {
+        if !seen.insert(comic_id) {
+            continue;
+        }
+        let comic_dir = root.join(comic_id.to_string());
+        if !comic_dir.is_dir() {
+            continue;
+        }
+
+        let manifest = read_json::<ComicManifest>(&comic_dir.join("comic.json"));
+        if delete_exports && let Some(comic) = manifest.as_ref() {
+            for chapter in &comic.chapters {
+                delete_chapter_exports(&comic_dir.join(chapter.id.to_string()), root);
+            }
+        }
+
+        report.bytes = report.bytes.saturating_add(directory_size(&comic_dir));
+
+        let job_ids: Vec<i64> = manager
+            .list()
+            .into_iter()
+            .filter(|job| job.comic_id == comic_id)
+            .map(|job| job.id)
+            .collect();
+        manager.remove_many(&job_ids);
+        if let Some(comic) = manifest {
+            report.chapters = report
+                .chapters
+                .saturating_add(u32::try_from(comic.chapters.len()).unwrap_or(u32::MAX));
+        }
+        remove_dir_if_exists(&comic_dir)?;
+        report.comics = report.comics.saturating_add(1);
+    }
+
+    Ok(report)
+}
+
+fn delete_chapter_exports(chapter_dir: &Path, root: &Path) {
+    let Some(chapter) = read_json::<ChapterManifest>(&chapter_dir.join("chapter.json")) else {
+        return;
+    };
+    for path in [chapter.exports.cbz, chapter.exports.pdf]
+        .into_iter()
+        .flatten()
+    {
+        let path = PathBuf::from(path);
+        if !path.is_file() {
+            continue;
+        }
+        // Only remove files inside the download root. Custom export locations
+        // are left alone.
+        let Ok(canonical) = path.canonicalize() else {
+            continue;
+        };
+        let Ok(root) = root.canonicalize() else {
+            continue;
+        };
+        if canonical.starts_with(root) {
+            let _ = std::fs::remove_file(canonical);
+        }
+    }
+}
+
+fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), JmError> {
+    let bytes = serde_json::to_vec_pretty(value)
+        .map_err(|err| JmError::Storage(format!("serialize {}: {err}", path.display())))?;
+    storage::write_atomic(path, &bytes)
 }
 
 /// Scan the configured download root.
@@ -202,6 +385,21 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     }
 }
 
+fn remove_dir_if_exists(path: &Path) -> Result<(), JmError> {
+    match std::fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(JmError::Storage(err.to_string())),
+    }
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
 fn directory_size(directory: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return 0;
@@ -301,6 +499,132 @@ mod tests {
         std::fs::write(comic_dir.join("comic.json"), b"not json").unwrap();
 
         assert!(scan(&root).is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn delete_chapters_updates_manifest_and_keeps_exports() {
+        let root = fixture("delete-chapters");
+        let comic_dir = root.join("7");
+        let first = comic_dir.join("8");
+        let second = comic_dir.join("9");
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        std::fs::write(first.join("0001.jpg"), vec![0u8; 32]).unwrap();
+
+        let export_dir = root.join("exports").join("Comic");
+        std::fs::create_dir_all(&export_dir).unwrap();
+        let export = export_dir.join("8 - One.cbz");
+        std::fs::write(&export, b"cbz").unwrap();
+
+        write_json(
+            &comic_dir.join("comic.json"),
+            &ComicManifest {
+                version: 1,
+                id: 7,
+                name: "Comic".to_owned(),
+                cover_url: String::new(),
+                chapters: vec![
+                    ChapterManifestEntry {
+                        id: 8,
+                        title: "One".to_owned(),
+                        pages: 1,
+                        downloaded: 1,
+                        completed: true,
+                        updated_at: 1,
+                    },
+                    ChapterManifestEntry {
+                        id: 9,
+                        title: "Two".to_owned(),
+                        pages: 1,
+                        downloaded: 1,
+                        completed: true,
+                        updated_at: 1,
+                    },
+                ],
+                updated_at: 1,
+            },
+        );
+        let mut chapter = ChapterManifest {
+            version: 1,
+            comic_id: 7,
+            chapter_id: 8,
+            title: "One".to_owned(),
+            pages: 1,
+            downloaded: 1,
+            completed: true,
+            images: vec!["00001.webp".to_owned()],
+            exports: Default::default(),
+            updated_at: 1,
+        };
+        chapter.exports.cbz = Some(export.to_string_lossy().to_string());
+        write_json(&first.join("chapter.json"), &chapter);
+
+        let report = delete_chapters_from(&root, 7, &[8], false).unwrap();
+        assert_eq!(report.chapters, 1);
+        assert_eq!(report.comics, 0);
+        assert!(!first.exists());
+        assert!(second.exists());
+        assert!(export.exists());
+
+        let manifest: ComicManifest = read_json(&comic_dir.join("comic.json")).unwrap();
+        assert_eq!(manifest.chapters.len(), 1);
+        assert_eq!(manifest.chapters[0].id, 9);
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn delete_comic_can_remove_exports() {
+        let root = fixture("delete-comic");
+        let comic_dir = root.join("7");
+        let chapter_dir = comic_dir.join("8");
+        std::fs::create_dir_all(&chapter_dir).unwrap();
+
+        let export_dir = root.join("exports").join("Comic");
+        std::fs::create_dir_all(&export_dir).unwrap();
+        let export = export_dir.join("8 - One.pdf");
+        std::fs::write(&export, b"pdf").unwrap();
+
+        write_json(
+            &comic_dir.join("comic.json"),
+            &ComicManifest {
+                version: 1,
+                id: 7,
+                name: "Comic".to_owned(),
+                cover_url: String::new(),
+                chapters: vec![ChapterManifestEntry {
+                    id: 8,
+                    title: "One".to_owned(),
+                    pages: 1,
+                    downloaded: 1,
+                    completed: true,
+                    updated_at: 1,
+                }],
+                updated_at: 1,
+            },
+        );
+        let mut chapter = ChapterManifest {
+            version: 1,
+            comic_id: 7,
+            chapter_id: 8,
+            title: "One".to_owned(),
+            pages: 1,
+            downloaded: 1,
+            completed: true,
+            images: vec!["00001.webp".to_owned()],
+            exports: Default::default(),
+            updated_at: 1,
+        };
+        chapter.exports.pdf = Some(export.to_string_lossy().to_string());
+        write_json(&chapter_dir.join("chapter.json"), &chapter);
+
+        let report = delete_comics_from(&root, &[7], true).unwrap();
+        assert_eq!(report.comics, 1);
+        assert_eq!(report.chapters, 1);
+        assert!(!comic_dir.exists());
+        assert!(!export.exists());
+
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -70,6 +70,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ComicExportDto dco_decode_comic_export_dto(dynamic raw);
 
   @protected
+  DeleteReportDto dco_decode_delete_report_dto(dynamic raw);
+
+  @protected
   DemoProgress dco_decode_demo_progress(dynamic raw);
 
   @protected
@@ -269,6 +272,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ComicExportDto sse_decode_comic_export_dto(SseDeserializer deserializer);
+
+  @protected
+  DeleteReportDto sse_decode_delete_report_dto(SseDeserializer deserializer);
 
   @protected
   DemoProgress sse_decode_demo_progress(SseDeserializer deserializer);
@@ -531,6 +537,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_comic_export_dto(
     ComicExportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_delete_report_dto(
+    DeleteReportDto self,
     SseSerializer serializer,
   );
 

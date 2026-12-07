@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `delete_report_dto`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -235,6 +235,26 @@ Future<String?> getLocalPagePath({
 Future<List<LibraryComicDto>> scanLibrary() =>
     RustLib.instance.api.crateApiScanLibrary();
 
+/// Delete selected chapters from a downloaded comic.
+Future<DeleteReportDto> deleteLibraryChapters({
+  required PlatformInt64 comicId,
+  required Int64List chapterIds,
+  required bool deleteExports,
+}) => RustLib.instance.api.crateApiDeleteLibraryChapters(
+  comicId: comicId,
+  chapterIds: chapterIds,
+  deleteExports: deleteExports,
+);
+
+/// Delete downloaded comics.
+Future<DeleteReportDto> deleteLibraryComics({
+  required Int64List comicIds,
+  required bool deleteExports,
+}) => RustLib.instance.api.crateApiDeleteLibraryComics(
+  comicIds: comicIds,
+  deleteExports: deleteExports,
+);
+
 /// Export one downloaded chapter. `format` is `cbz` or `pdf`.
 Future<ExportReportDto> exportChapter({
   required PlatformInt64 comicId,
@@ -310,6 +330,18 @@ Future<bool> resumeDownload({required PlatformInt64 id}) =>
 /// Remove a download and its partial files.
 Future<bool> removeDownload({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiRemoveDownload(id: id);
+
+/// Pause several downloads, writing the queue snapshot once.
+Future<int> pauseDownloads({required Int64List ids}) =>
+    RustLib.instance.api.crateApiPauseDownloads(ids: ids);
+
+/// Resume or retry several downloads, writing the queue snapshot once.
+Future<int> resumeDownloads({required Int64List ids}) =>
+    RustLib.instance.api.crateApiResumeDownloads(ids: ids);
+
+/// Remove several downloads and their partial files.
+Future<int> removeDownloads({required Int64List ids}) =>
+    RustLib.instance.api.crateApiRemoveDownloads(ids: ids);
 
 /// Push download snapshots to Flutter whenever progress or state changes.
 Stream<DownloadEventDto> downloadEvents() =>
@@ -452,6 +484,31 @@ class ComicExportDto {
           runtimeType == other.runtimeType &&
           reports == other.reports &&
           failures == other.failures;
+}
+
+/// Result of deleting local library content.
+class DeleteReportDto {
+  final int chapters;
+  final int comics;
+  final BigInt bytes;
+
+  const DeleteReportDto({
+    required this.chapters,
+    required this.comics,
+    required this.bytes,
+  });
+
+  @override
+  int get hashCode => chapters.hashCode ^ comics.hashCode ^ bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DeleteReportDto &&
+          runtimeType == other.runtimeType &&
+          chapters == other.chapters &&
+          comics == other.comics &&
+          bytes == other.bytes;
 }
 
 /// Lightweight progress event used by the Phase 0 integration spike.

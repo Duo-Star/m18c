@@ -578,6 +578,28 @@ impl DownloadManager {
 
     /// Pause a running or queued job.
     pub fn pause(&self, id: i64) -> bool {
+        let changed = self.pause_inner(id);
+        if changed {
+            self.persist_state();
+        }
+        changed
+    }
+
+    /// Pause several jobs, writing the queue snapshot once.
+    pub fn pause_many(&self, ids: &[i64]) -> u32 {
+        let changed = ids
+            .iter()
+            .filter(|id| self.pause_inner(**id))
+            .count()
+            .try_into()
+            .unwrap_or(u32::MAX);
+        if changed > 0 {
+            self.persist_state();
+        }
+        changed
+    }
+
+    fn pause_inner(&self, id: i64) -> bool {
         let Some(job) = self.find(id) else {
             return false;
         };
@@ -594,17 +616,38 @@ impl DownloadManager {
             info.speed_bps = 0;
             info.eta_secs = 0;
         });
-        self.persist_state();
         true
     }
 
     /// Resume a paused job, or retry a failed one.
     pub fn resume(&self, id: i64) -> bool {
+        let changed = self.resume_inner(id);
+        if changed {
+            self.persist_state();
+        }
+        changed
+    }
+
+    /// Resume several jobs, writing the queue snapshot once.
+    pub fn resume_many(&self, ids: &[i64]) -> u32 {
+        let changed = ids
+            .iter()
+            .filter(|id| self.resume_inner(**id))
+            .count()
+            .try_into()
+            .unwrap_or(u32::MAX);
+        if changed > 0 {
+            self.persist_state();
+        }
+        changed
+    }
+
+    fn resume_inner(&self, id: i64) -> bool {
         let Some(job) = self.find(id) else {
             return false;
         };
         match job.status() {
-            DownloadStatus::Completed | DownloadStatus::Running => return true,
+            DownloadStatus::Completed | DownloadStatus::Running => return false,
             DownloadStatus::Paused => {
                 job.paused.store(false, Ordering::SeqCst);
                 if job.started.load(Ordering::SeqCst) {
@@ -630,12 +673,33 @@ impl DownloadManager {
                 job.paused.store(false, Ordering::SeqCst);
             }
         }
-        self.persist_state();
         true
     }
 
     /// Remove a job and its partial chapter directory.
     pub fn remove(&self, id: i64) -> bool {
+        let changed = self.remove_inner(id);
+        if changed {
+            self.persist_state();
+        }
+        changed
+    }
+
+    /// Remove several jobs, writing the queue snapshot once.
+    pub fn remove_many(&self, ids: &[i64]) -> u32 {
+        let changed = ids
+            .iter()
+            .filter(|id| self.remove_inner(**id))
+            .count()
+            .try_into()
+            .unwrap_or(u32::MAX);
+        if changed > 0 {
+            self.persist_state();
+        }
+        changed
+    }
+
+    fn remove_inner(&self, id: i64) -> bool {
         let job = {
             let mut jobs = lock(&self.inner.jobs);
             let Some(position) = jobs.iter().position(|job| lock(&job.info).id == id) else {
@@ -653,7 +717,6 @@ impl DownloadManager {
         // is cleaned too. A still-running worker repeats this cleanup after it
         // notices the removal, which also covers files written in-flight.
         cleanup_removed(&job);
-        self.persist_state();
         true
     }
 
