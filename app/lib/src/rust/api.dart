@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -158,18 +158,52 @@ Future<ReadingProgressDto?> getReadingProgress({
   required PlatformInt64 chapterId,
 }) => RustLib.instance.api.crateApiGetReadingProgress(chapterId: chapterId);
 
-/// Save the current page for a chapter.
+/// Save the current page for a chapter, keeping display metadata for history.
 Future<void> saveReadingProgress({
   required PlatformInt64 chapterId,
   required PlatformInt64 comicId,
   required int page,
   required int total,
+  String? comicName,
+  String? coverUrl,
+  String? chapterTitle,
 }) => RustLib.instance.api.crateApiSaveReadingProgress(
   chapterId: chapterId,
   comicId: comicId,
   page: page,
   total: total,
+  comicName: comicName,
+  coverUrl: coverUrl,
+  chapterTitle: chapterTitle,
 );
+
+/// Most recently read chapters, newest first.
+Future<List<ReadingProgressDto>> listReadingHistory({required int limit}) =>
+    RustLib.instance.api.crateApiListReadingHistory(limit: limit);
+
+/// Remove one reading history entry.
+Future<bool> removeReadingHistory({required PlatformInt64 chapterId}) =>
+    RustLib.instance.api.crateApiRemoveReadingHistory(chapterId: chapterId);
+
+/// Clear all reading history.
+Future<void> clearReadingHistory() =>
+    RustLib.instance.api.crateApiClearReadingHistory();
+
+/// Record a successful search keyword.
+Future<void> recordSearch({required String keyword}) =>
+    RustLib.instance.api.crateApiRecordSearch(keyword: keyword);
+
+/// Recent search keywords, newest first.
+Future<List<SearchHistoryDto>> listSearchHistory({required int limit}) =>
+    RustLib.instance.api.crateApiListSearchHistory(limit: limit);
+
+/// Remove one recent search keyword.
+Future<bool> removeSearchHistory({required String keyword}) =>
+    RustLib.instance.api.crateApiRemoveSearchHistory(keyword: keyword);
+
+/// Clear recent search keywords.
+Future<void> clearSearchHistory() =>
+    RustLib.instance.api.crateApiClearSearchHistory();
 
 /// Fetch chapter metadata and ordered image names.
 Future<ReaderChapterDto> getChapter({required PlatformInt64 id}) =>
@@ -941,6 +975,9 @@ class ReadingProgressDto {
   final int page;
   final int total;
   final BigInt updatedAt;
+  final String comicName;
+  final String coverUrl;
+  final String chapterTitle;
 
   const ReadingProgressDto({
     required this.chapterId,
@@ -948,6 +985,9 @@ class ReadingProgressDto {
     required this.page,
     required this.total,
     required this.updatedAt,
+    required this.comicName,
+    required this.coverUrl,
+    required this.chapterTitle,
   });
 
   @override
@@ -956,7 +996,10 @@ class ReadingProgressDto {
       comicId.hashCode ^
       page.hashCode ^
       total.hashCode ^
-      updatedAt.hashCode;
+      updatedAt.hashCode ^
+      comicName.hashCode ^
+      coverUrl.hashCode ^
+      chapterTitle.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -967,7 +1010,10 @@ class ReadingProgressDto {
           comicId == other.comicId &&
           page == other.page &&
           total == other.total &&
-          updatedAt == other.updatedAt;
+          updatedAt == other.updatedAt &&
+          comicName == other.comicName &&
+          coverUrl == other.coverUrl &&
+          chapterTitle == other.chapterTitle;
 }
 
 /// One comic in the Flutter search list.
@@ -1008,6 +1054,25 @@ class SearchComicDto {
           category == other.category &&
           categorySub == other.categorySub &&
           coverUrl == other.coverUrl;
+}
+
+/// One recent search keyword.
+class SearchHistoryDto {
+  final String keyword;
+  final BigInt updatedAt;
+
+  const SearchHistoryDto({required this.keyword, required this.updatedAt});
+
+  @override
+  int get hashCode => keyword.hashCode ^ updatedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchHistoryDto &&
+          runtimeType == other.runtimeType &&
+          keyword == other.keyword &&
+          updatedAt == other.updatedAt;
 }
 
 /// One page of search results.

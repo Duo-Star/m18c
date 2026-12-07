@@ -18,6 +18,7 @@ pub mod page_cache;
 pub mod pdf;
 pub mod platform;
 pub mod reading;
+pub mod search_history;
 pub mod session;
 pub mod settings;
 pub mod storage;

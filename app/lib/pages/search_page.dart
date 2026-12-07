@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
@@ -19,6 +21,7 @@ class _SearchPageState extends State<SearchPage> {
   String? _error;
   bool _loading = false;
   int _currentPage = 1;
+  List<SearchHistoryDto> _history = const [];
 
   static const _sortOptions = <_SortOption>[
     _SortOption('latest', 'Latest', '最新'),
@@ -28,10 +31,44 @@ class _SearchPageState extends State<SearchPage> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final history = await listSearchHistory(limit: 8);
+      if (!mounted) return;
+      setState(() => _history = history);
+    } catch (_) {
+      // Search history is optional; keep search usable.
+    }
+  }
+
+  Future<void> _removeHistory(String keyword) async {
+    try {
+      await removeSearchHistory(keyword: keyword);
+      await _loadHistory();
+    } catch (_) {
+      // Ignore history write failures.
+    }
+  }
+
+  Future<void> _clearHistory() async {
+    try {
+      await clearSearchHistory();
+      await _loadHistory();
+    } catch (_) {
+      // Ignore history write failures.
+    }
   }
 
   Future<void> _search({int page = 1}) async {
@@ -62,6 +99,11 @@ class _SearchPageState extends State<SearchPage> {
         _page = result;
         _currentPage = page;
       });
+      unawaited(
+        recordSearch(keyword: keyword)
+            .then((_) => _loadHistory())
+            .catchError((Object _) {}),
+      );
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           0,
@@ -125,6 +167,39 @@ class _SearchPageState extends State<SearchPage> {
             ),
           ],
         ),
+        if (_page == null && _history.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Text(
+                strings.t('Recent searches', '最近搜索'),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: _clearHistory,
+                child: Text(strings.t('Clear', '清空')),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in _history)
+                InputChip(
+                  label: Text(entry.keyword),
+                  onPressed: () {
+                    _controller.text = entry.keyword;
+                    _search();
+                  },
+                  onDeleted: () => _removeHistory(entry.keyword),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

@@ -22,12 +22,14 @@ class ChapterReaderPage extends StatefulWidget {
     this.comicId = 0,
     this.chapterTitle,
     this.comicName,
+    this.comicCoverUrl,
   });
 
   final int chapterId;
   final int comicId;
   final String? chapterTitle;
   final String? comicName;
+  final String? comicCoverUrl;
 
   @override
   State<ChapterReaderPage> createState() => _ChapterReaderPageState();
@@ -347,6 +349,9 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         comicId: widget.comicId,
         page: _currentPage,
         total: chapter.images.length,
+        comicName: widget.comicName,
+        coverUrl: widget.comicCoverUrl,
+        chapterTitle: widget.chapterTitle ?? chapter.title,
       ).catchError((Object error) {
         // Persistence failure must never break reading.
         return;

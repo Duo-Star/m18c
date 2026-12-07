@@ -135,6 +135,16 @@ pub struct ReadingProgressDto {
     pub page: u32,
     pub total: u32,
     pub updated_at: u64,
+    pub comic_name: String,
+    pub cover_url: String,
+    pub chapter_title: String,
+}
+
+/// One recent search keyword.
+#[derive(Debug, Clone)]
+pub struct SearchHistoryDto {
+    pub keyword: String,
+    pub updated_at: u64,
 }
 
 /// One chapter download job shown in Flutter.
@@ -759,21 +769,18 @@ pub fn cancel_page_load(request_id: i64) {
 /// Read the saved page for a chapter.
 pub fn get_reading_progress(chapter_id: i64) -> anyhow::Result<Option<ReadingProgressDto>> {
     let progress = m18c_infra::reading::load(chapter_id)?;
-    Ok(progress.map(|progress| ReadingProgressDto {
-        chapter_id: progress.chapter_id,
-        comic_id: progress.comic_id,
-        page: progress.page,
-        total: progress.total,
-        updated_at: progress.updated_at,
-    }))
+    Ok(progress.map(reading_progress_dto))
 }
 
-/// Save the current page for a chapter.
+/// Save the current page for a chapter, keeping display metadata for history.
 pub fn save_reading_progress(
     chapter_id: i64,
     comic_id: i64,
     page: u32,
     total: u32,
+    comic_name: Option<String>,
+    cover_url: Option<String>,
+    chapter_title: Option<String>,
 ) -> anyhow::Result<()> {
     m18c_infra::reading::save(m18c_infra::reading::ReadingProgress {
         chapter_id,
@@ -781,7 +788,70 @@ pub fn save_reading_progress(
         page,
         total,
         updated_at: 0,
+        comic_name: comic_name.unwrap_or_default(),
+        cover_url: cover_url.unwrap_or_default(),
+        chapter_title: chapter_title.unwrap_or_default(),
     })?;
+    Ok(())
+}
+
+/// Most recently read chapters, newest first.
+pub fn list_reading_history(limit: u32) -> anyhow::Result<Vec<ReadingProgressDto>> {
+    Ok(m18c_infra::reading::list(limit)?
+        .into_iter()
+        .map(reading_progress_dto)
+        .collect())
+}
+
+/// Remove one reading history entry.
+pub fn remove_reading_history(chapter_id: i64) -> anyhow::Result<bool> {
+    Ok(m18c_infra::reading::remove(chapter_id)?)
+}
+
+/// Clear all reading history.
+pub fn clear_reading_history() -> anyhow::Result<()> {
+    m18c_infra::reading::clear()?;
+    Ok(())
+}
+
+fn reading_progress_dto(progress: m18c_infra::reading::ReadingProgress) -> ReadingProgressDto {
+    ReadingProgressDto {
+        chapter_id: progress.chapter_id,
+        comic_id: progress.comic_id,
+        page: progress.page,
+        total: progress.total,
+        updated_at: progress.updated_at,
+        comic_name: progress.comic_name,
+        cover_url: progress.cover_url,
+        chapter_title: progress.chapter_title,
+    }
+}
+
+/// Record a successful search keyword.
+pub fn record_search(keyword: String) -> anyhow::Result<()> {
+    m18c_infra::search_history::record(&keyword)?;
+    Ok(())
+}
+
+/// Recent search keywords, newest first.
+pub fn list_search_history(limit: u32) -> anyhow::Result<Vec<SearchHistoryDto>> {
+    Ok(m18c_infra::search_history::list(limit)?
+        .into_iter()
+        .map(|entry| SearchHistoryDto {
+            keyword: entry.keyword,
+            updated_at: entry.updated_at,
+        })
+        .collect())
+}
+
+/// Remove one recent search keyword.
+pub fn remove_search_history(keyword: String) -> anyhow::Result<bool> {
+    Ok(m18c_infra::search_history::remove(&keyword)?)
+}
+
+/// Clear recent search keywords.
+pub fn clear_search_history() -> anyhow::Result<()> {
+    m18c_infra::search_history::clear()?;
     Ok(())
 }
 

@@ -136,7 +136,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ReadingProgressDto> dco_decode_list_reading_progress_dto(dynamic raw);
+
+  @protected
   List<SearchComicDto> dco_decode_list_search_comic_dto(dynamic raw);
+
+  @protected
+  List<SearchHistoryDto> dco_decode_list_search_history_dto(dynamic raw);
 
   @protected
   List<WeeklyCategoryDto> dco_decode_list_weekly_category_dto(dynamic raw);
@@ -172,6 +178,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SearchComicDto dco_decode_search_comic_dto(dynamic raw);
+
+  @protected
+  SearchHistoryDto dco_decode_search_history_dto(dynamic raw);
 
   @protected
   SearchPageDto dco_decode_search_page_dto(dynamic raw);
@@ -348,7 +357,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ReadingProgressDto> sse_decode_list_reading_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SearchComicDto> sse_decode_list_search_comic_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SearchHistoryDto> sse_decode_list_search_history_dto(
     SseDeserializer deserializer,
   );
 
@@ -398,6 +417,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SearchComicDto sse_decode_search_comic_dto(SseDeserializer deserializer);
+
+  @protected
+  SearchHistoryDto sse_decode_search_history_dto(SseDeserializer deserializer);
 
   @protected
   SearchPageDto sse_decode_search_page_dto(SseDeserializer deserializer);
@@ -636,8 +658,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reading_progress_dto(
+    List<ReadingProgressDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_search_comic_dto(
     List<SearchComicDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_search_history_dto(
+    List<SearchHistoryDto> self,
     SseSerializer serializer,
   );
 
@@ -698,6 +732,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_search_comic_dto(
     SearchComicDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_search_history_dto(
+    SearchHistoryDto self,
     SseSerializer serializer,
   );
 

@@ -17,8 +17,10 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   List<LibraryComicDto> _comics = const [];
+  List<ReadingProgressDto> _history = const [];
   String? _error;
   bool _loading = true;
+  int _tab = 0;
 
   @override
   void initState() {
@@ -33,8 +35,17 @@ class _LibraryPageState extends State<LibraryPage> {
     });
     try {
       final comics = await scanLibrary();
+      List<ReadingProgressDto> history = const [];
+      try {
+        history = await listReadingHistory(limit: 100);
+      } catch (_) {
+        // History is optional; the library still works.
+      }
       if (!mounted) return;
-      setState(() => _comics = comics);
+      setState(() {
+        _comics = comics;
+        _history = history;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
@@ -65,14 +76,19 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _comics.isEmpty
-                          ? strings.t(
-                              'Downloaded comics appear here.',
-                              '已下载的漫画会显示在这里。',
-                            )
+                      _tab == 0
+                          ? (_comics.isEmpty
+                                ? strings.t(
+                                    'Downloaded comics appear here.',
+                                    '已下载的漫画会显示在这里。',
+                                  )
+                                : strings.t(
+                                    '${_comics.length} comic(s) · ${_formatBytes(_totalBytes)}',
+                                    '${_comics.length} 部漫画 · ${_formatBytes(_totalBytes)}',
+                                  ))
                           : strings.t(
-                              '${_comics.length} comic(s) · ${_formatBytes(_totalBytes)}',
-                              '${_comics.length} 部漫画 · ${_formatBytes(_totalBytes)}',
+                              '${_history.length} recent chapter(s)',
+                              '${_history.length} 条最近阅读',
                             ),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -81,12 +97,36 @@ class _LibraryPageState extends State<LibraryPage> {
                   ],
                 ),
               ),
+              if (_tab == 1 && _history.isNotEmpty)
+                IconButton(
+                  tooltip: strings.t('Clear history', '清空历史'),
+                  onPressed: _clearHistory,
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                ),
               IconButton(
                 tooltip: strings.t('Refresh', '刷新'),
                 onPressed: _load,
                 icon: const Icon(Icons.refresh),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<int>(
+            segments: [
+              ButtonSegment(
+                value: 0,
+                label: Text(strings.t('Library', '本地库存')),
+                icon: const Icon(Icons.collections_bookmark_outlined),
+              ),
+              ButtonSegment(
+                value: 1,
+                label: Text(strings.t('History', '阅读历史')),
+                icon: const Icon(Icons.history),
+              ),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (selected) =>
+                setState(() => _tab = selected.first),
           ),
           const SizedBox(height: 12),
           if (_error != null)
@@ -97,22 +137,116 @@ class _LibraryPageState extends State<LibraryPage> {
                 child: SelectableText(_error!),
               ),
             ),
-          if (_loading && _comics.isEmpty)
+          if (_loading && _comics.isEmpty && _history.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 72),
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (_comics.isEmpty)
-            _EmptyLibrary(strings: strings)
+          else if (_tab == 0)
+            if (_comics.isEmpty)
+              _EmptyLibrary(strings: strings)
+            else
+              for (final comic in _comics) ...[
+                _LibraryComicCard(comic: comic),
+                const SizedBox(height: 12),
+              ]
           else
-            for (final comic in _comics) ...[
-              _LibraryComicCard(comic: comic),
-              const SizedBox(height: 12),
-            ],
+            _buildHistory(strings, theme),
           const SizedBox(height: 24),
         ],
       ),
     );
+  }
+
+  LibraryComicDto? _findComic(int comicId) {
+    for (final comic in _comics) {
+      if (comic.comicId == comicId) return comic;
+    }
+    return null;
+  }
+
+  Widget _buildHistory(AppStrings strings, ThemeData theme) {
+    if (_history.isEmpty) return _EmptyHistory(strings: strings);
+    return Column(
+      children: [
+        for (final entry in _history) ...[
+          _HistoryCard(
+            entry: entry,
+            comic: _findComic(entry.comicId.toInt()),
+            onOpen: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChapterReaderPage(
+                    chapterId: entry.chapterId.toInt(),
+                    comicId: entry.comicId.toInt(),
+                    chapterTitle: entry.chapterTitle,
+                    comicName: entry.comicName,
+                    comicCoverUrl: entry.coverUrl,
+                  ),
+                ),
+              );
+            },
+            onRemove: () => _removeHistory(entry),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _removeHistory(ReadingProgressDto entry) async {
+    try {
+      await removeReadingHistory(chapterId: entry.chapterId);
+      if (!mounted) return;
+      setState(() {
+        _history = _history
+            .where((item) => item.chapterId != entry.chapterId)
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error')),
+      );
+    }
+  }
+
+  Future<void> _clearHistory() async {
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.t('Clear reading history?', '清空阅读历史？')),
+        content: Text(
+          strings.t(
+            'Reading progress for every chapter will be removed. '
+            'Downloaded files stay on disk.',
+            '所有章节的阅读进度将被删除，已下载的文件不会删除。',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.t('Cancel', '取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.t('Clear', '清空')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await clearReadingHistory();
+      if (!mounted) return;
+      setState(() => _history = const []);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error')),
+      );
+    }
   }
 
   BigInt get _totalBytes =>
@@ -405,6 +539,7 @@ class _LibraryComicCard extends StatelessWidget {
                       comicId: comic.comicId,
                       chapterTitle: chapter.title,
                       comicName: comic.name,
+                      comicCoverUrl: comic.coverUrl,
                     ),
                   ),
                 );
@@ -479,6 +614,201 @@ class _EmptyLibrary extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({
+    required this.entry,
+    required this.comic,
+    required this.onOpen,
+    required this.onRemove,
+  });
+
+  final ReadingProgressDto entry;
+  final LibraryComicDto? comic;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    final comicName = entry.comicName.isNotEmpty
+        ? entry.comicName
+        : (comic?.name.isNotEmpty ?? false)
+        ? comic!.name
+        : strings.t('Comic ${entry.comicId}', '漫画 ${entry.comicId}');
+    var chapterTitle = entry.chapterTitle;
+    if (chapterTitle.isEmpty && comic != null) {
+      for (final chapter in comic!.chapters) {
+        if (chapter.chapterId == entry.chapterId) {
+          chapterTitle = chapter.title;
+          break;
+        }
+      }
+    }
+    if (chapterTitle.isEmpty) {
+      chapterTitle = strings.t(
+        'Chapter ${entry.chapterId}',
+        '章节 ${entry.chapterId}',
+      );
+    }
+    final coverUrl = entry.coverUrl.isNotEmpty
+        ? entry.coverUrl
+        : (comic?.coverUrl ?? '');
+    final total = entry.total == 0 ? 1 : entry.total;
+    final progress = ((entry.page + 1) / total).clamp(0.0, 1.0);
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 52,
+                  height: 70,
+                  child: coverUrl.isEmpty
+                      ? ColoredBox(
+                          color: scheme.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.history,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        )
+                      : Image.network(
+                          coverUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stack) => ColoredBox(
+                            color: scheme.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.history,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      comicName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      chapterTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 4,
+                        backgroundColor: scheme.surfaceContainerHighest,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      strings.t(
+                        'page ${entry.page + 1}/${entry.total} · ${_formatTime(entry.updatedAt.toInt())}',
+                        '第 ${entry.page + 1}/${entry.total} 页 · ${_formatTime(entry.updatedAt.toInt())}',
+                      ),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: strings.t('Remove from history', '从历史中删除'),
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline, size: 20),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyHistory extends StatelessWidget {
+  const _EmptyHistory({required this.strings});
+
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 64),
+      child: Column(
+        children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Icon(
+              Icons.history,
+              size: 38,
+              color: scheme.onSecondaryContainer,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            strings.t('No reading history yet', '还没有阅读历史'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            strings.t(
+              'Chapters you read will appear here.',
+              '读过的章节会显示在这里。',
+            ),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatTime(int unixSeconds) {
+  if (unixSeconds <= 0) return '';
+  final time = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000);
+  final now = DateTime.now();
+  final diff = now.difference(time);
+  if (diff.inMinutes < 1) return 'now';
+  if (diff.inHours < 1) return '${diff.inMinutes}m';
+  if (diff.inDays < 1) return '${diff.inHours}h';
+  if (diff.inDays < 7) return '${diff.inDays}d';
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${time.year}-${two(time.month)}-${two(time.day)}';
 }
 
 String _formatBytes(BigInt bytes) {

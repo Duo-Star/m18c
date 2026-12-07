@@ -312,6 +312,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                           comicId: comic.id.toInt(),
                           chapterTitle: chapter.title,
                           comicName: comic.name,
+                          comicCoverUrl: comic.coverUrl,
                         ),
                       ),
                     );

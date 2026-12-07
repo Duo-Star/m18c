@@ -137,5 +137,13 @@ void main() {
 
     final persisted = await settingsFile.readAsString();
     expect(persisted, contains('mode = "paged"'));
+
+    Navigator.of(tester.element(find.byType(ChapterReaderPage))).pop();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    await tester.tap(find.text('阅读历史'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.textContaining(_comicName), findsWidgets);
+    expect(find.textContaining('/3'), findsWidgets);
   });
 }
