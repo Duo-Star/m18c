@@ -82,6 +82,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExportReportDto dco_decode_export_report_dto(dynamic raw);
 
   @protected
+  ExportSettingsDto dco_decode_export_settings_dto(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
@@ -228,6 +231,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ExportReportDto sse_decode_export_report_dto(SseDeserializer deserializer);
+
+  @protected
+  ExportSettingsDto sse_decode_export_settings_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
@@ -426,6 +434,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_export_report_dto(
     ExportReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_export_settings_dto(
+    ExportSettingsDto self,
     SseSerializer serializer,
   );
 

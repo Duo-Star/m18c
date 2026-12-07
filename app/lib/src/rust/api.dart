@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_report_dto`, `library_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `settings_from_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -66,6 +66,10 @@ Future<SettingsDto> loadSettings() =>
 /// Save settings and apply the parts that can change at runtime.
 Future<void> saveSettings({required SettingsDto settings}) =>
     RustLib.instance.api.crateApiSaveSettings(settings: settings);
+
+/// Open a file or folder with the OS default handler (desktop).
+Future<void> openPath({required String path}) =>
+    RustLib.instance.api.crateApiOpenPath(path: path);
 
 /// Resolved download root (settings override or the default).
 Future<String> getDownloadRoot() =>
@@ -153,22 +157,30 @@ Future<String?> getLocalPagePath({
 Future<List<LibraryComicDto>> scanLibrary() =>
     RustLib.instance.api.crateApiScanLibrary();
 
-/// Export one downloaded chapter as CBZ.
-Future<ExportReportDto> exportChapterCbz({
+/// Export one downloaded chapter. `format` is `cbz` or `pdf`.
+Future<ExportReportDto> exportChapter({
   required PlatformInt64 comicId,
   required PlatformInt64 chapterId,
-}) => RustLib.instance.api.crateApiExportChapterCbz(
+  required String format,
+  required bool skipExisting,
+}) => RustLib.instance.api.crateApiExportChapter(
   comicId: comicId,
   chapterId: chapterId,
+  format: format,
+  skipExisting: skipExisting,
 );
 
 /// Export all downloaded chapters of a comic, or only `chapter_ids`.
-Future<ComicExportDto> exportComicCbz({
+Future<ComicExportDto> exportComic({
   required PlatformInt64 comicId,
   required Int64List chapterIds,
-}) => RustLib.instance.api.crateApiExportComicCbz(
+  required String format,
+  required bool skipExisting,
+}) => RustLib.instance.api.crateApiExportComic(
   comicId: comicId,
   chapterIds: chapterIds,
+  format: format,
+  skipExisting: skipExisting,
 );
 
 /// Fetch and un-scramble one page, ready for `Image.memory`.
@@ -409,6 +421,9 @@ class DownloadJobDto {
   final String chapterTitle;
   final int downloaded;
   final int total;
+  final BigInt bytes;
+  final BigInt speedBps;
+  final int etaSecs;
   final String status;
   final String error;
   final String outputDir;
@@ -422,6 +437,9 @@ class DownloadJobDto {
     required this.chapterTitle,
     required this.downloaded,
     required this.total,
+    required this.bytes,
+    required this.speedBps,
+    required this.etaSecs,
     required this.status,
     required this.error,
     required this.outputDir,
@@ -437,6 +455,9 @@ class DownloadJobDto {
       chapterTitle.hashCode ^
       downloaded.hashCode ^
       total.hashCode ^
+      bytes.hashCode ^
+      speedBps.hashCode ^
+      etaSecs.hashCode ^
       status.hashCode ^
       error.hashCode ^
       outputDir.hashCode ^
@@ -454,6 +475,9 @@ class DownloadJobDto {
           chapterTitle == other.chapterTitle &&
           downloaded == other.downloaded &&
           total == other.total &&
+          bytes == other.bytes &&
+          speedBps == other.speedBps &&
+          etaSecs == other.etaSecs &&
           status == other.status &&
           error == other.error &&
           outputDir == other.outputDir &&
@@ -466,12 +490,18 @@ class DownloadSettingsDto {
   final int activeChapters;
   final int pageWorkers;
   final bool autoResume;
+  final int retryAttempts;
+  final int retryBaseMs;
+  final int pageIntervalMs;
 
   const DownloadSettingsDto({
     required this.root,
     required this.activeChapters,
     required this.pageWorkers,
     required this.autoResume,
+    required this.retryAttempts,
+    required this.retryBaseMs,
+    required this.pageIntervalMs,
   });
 
   @override
@@ -479,7 +509,10 @@ class DownloadSettingsDto {
       root.hashCode ^
       activeChapters.hashCode ^
       pageWorkers.hashCode ^
-      autoResume.hashCode;
+      autoResume.hashCode ^
+      retryAttempts.hashCode ^
+      retryBaseMs.hashCode ^
+      pageIntervalMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -489,7 +522,10 @@ class DownloadSettingsDto {
           root == other.root &&
           activeChapters == other.activeChapters &&
           pageWorkers == other.pageWorkers &&
-          autoResume == other.autoResume;
+          autoResume == other.autoResume &&
+          retryAttempts == other.retryAttempts &&
+          retryBaseMs == other.retryBaseMs &&
+          pageIntervalMs == other.pageIntervalMs;
 }
 
 /// One chapter that could not be exported.
@@ -517,16 +553,20 @@ class ExportReportDto {
   final PlatformInt64 chapterId;
   final String title;
   final String path;
+  final String format;
   final int pages;
   final BigInt bytes;
+  final bool skipped;
 
   const ExportReportDto({
     required this.comicId,
     required this.chapterId,
     required this.title,
     required this.path,
+    required this.format,
     required this.pages,
     required this.bytes,
+    required this.skipped,
   });
 
   @override
@@ -535,8 +575,10 @@ class ExportReportDto {
       chapterId.hashCode ^
       title.hashCode ^
       path.hashCode ^
+      format.hashCode ^
       pages.hashCode ^
-      bytes.hashCode;
+      bytes.hashCode ^
+      skipped.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -547,8 +589,27 @@ class ExportReportDto {
           chapterId == other.chapterId &&
           title == other.title &&
           path == other.path &&
+          format == other.format &&
           pages == other.pages &&
-          bytes == other.bytes;
+          bytes == other.bytes &&
+          skipped == other.skipped;
+}
+
+/// Export settings shared with Flutter.
+class ExportSettingsDto {
+  final String skipMode;
+
+  const ExportSettingsDto({required this.skipMode});
+
+  @override
+  int get hashCode => skipMode.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportSettingsDto &&
+          runtimeType == other.runtimeType &&
+          skipMode == other.skipMode;
 }
 
 /// One downloaded chapter in the local library.
@@ -834,17 +895,23 @@ class SettingsDto {
   final NetworkSettingsDto network;
   final DownloadSettingsDto download;
   final CacheSettingsDto cache;
+  final ExportSettingsDto export_;
 
   const SettingsDto({
     required this.ui,
     required this.network,
     required this.download,
     required this.cache,
+    required this.export_,
   });
 
   @override
   int get hashCode =>
-      ui.hashCode ^ network.hashCode ^ download.hashCode ^ cache.hashCode;
+      ui.hashCode ^
+      network.hashCode ^
+      download.hashCode ^
+      cache.hashCode ^
+      export_.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -854,7 +921,8 @@ class SettingsDto {
           ui == other.ui &&
           network == other.network &&
           download == other.download &&
-          cache == other.cache;
+          cache == other.cache &&
+          export_ == other.export_;
 }
 
 /// UI settings shared with Flutter.

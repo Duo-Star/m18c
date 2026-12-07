@@ -499,6 +499,57 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
             ),
+            _label(
+              '${strings.t('Retry attempts', '重试次数')} · ${_draft.download.retryAttempts}',
+            ),
+            Slider(
+              value: _draft.download.retryAttempts.toDouble(),
+              min: 0,
+              max: 5,
+              divisions: 5,
+              label: '${_draft.download.retryAttempts}',
+              onChanged: (value) => _update(
+                _draft.copyWith(
+                  download: _draft.download.copyWith(
+                    retryAttempts: value.round(),
+                  ),
+                ),
+              ),
+            ),
+            _label(
+              '${strings.t('Retry delay', '重试间隔')} · ${_draft.download.retryBaseMs}ms',
+            ),
+            Slider(
+              value: _draft.download.retryBaseMs.toDouble(),
+              min: 100,
+              max: 5000,
+              divisions: 49,
+              label: '${_draft.download.retryBaseMs}ms',
+              onChanged: (value) => _update(
+                _draft.copyWith(
+                  download: _draft.download.copyWith(
+                    retryBaseMs: (value / 100).round() * 100,
+                  ),
+                ),
+              ),
+            ),
+            _label(
+              '${strings.t('Page interval', '页面间隔')} · ${_draft.download.pageIntervalMs}ms',
+            ),
+            Slider(
+              value: _draft.download.pageIntervalMs.toDouble(),
+              min: 0,
+              max: 2000,
+              divisions: 40,
+              label: '${_draft.download.pageIntervalMs}ms',
+              onChanged: (value) => _update(
+                _draft.copyWith(
+                  download: _draft.download.copyWith(
+                    pageIntervalMs: (value / 50).round() * 50,
+                  ),
+                ),
+              ),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(strings.t('Resume on startup', '启动时自动恢复')),
@@ -512,6 +563,41 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: (value) => _update(
                 _draft.copyWith(
                   download: _draft.download.copyWith(autoResume: value),
+                ),
+                immediate: true,
+              ),
+            ),
+          ],
+        ),
+        _Section(
+          title: strings.t('Export', '导出'),
+          icon: Icons.archive_outlined,
+          children: [
+            _label(strings.t('Existing files', '已有文件')),
+            DropdownButtonFormField<String>(
+              initialValue: _draft.export_.skipMode,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'ask',
+                  child: Text(strings.t('Ask each time', '每次询问')),
+                ),
+                DropdownMenuItem(
+                  value: 'skip',
+                  child: Text(strings.t('Skip existing', '跳过已有')),
+                ),
+                DropdownMenuItem(
+                  value: 'overwrite',
+                  child: Text(strings.t('Overwrite', '覆盖')),
+                ),
+              ],
+              onChanged: (value) => _update(
+                _draft.copyWith(
+                  exportSettings: _draft.export_.copyWith(
+                    skipMode: value ?? 'ask',
+                  ),
                 ),
                 immediate: true,
               ),

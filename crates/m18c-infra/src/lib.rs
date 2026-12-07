@@ -15,6 +15,8 @@ pub mod export;
 pub mod jm;
 pub mod library;
 pub mod page_cache;
+pub mod pdf;
+pub mod platform;
 pub mod reading;
 pub mod settings;
 pub mod storage;

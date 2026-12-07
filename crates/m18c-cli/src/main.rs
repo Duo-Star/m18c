@@ -68,7 +68,7 @@ enum Command {
         #[arg(long, default_value = ".")]
         out: PathBuf,
     },
-    /// Export downloaded chapters to CBZ
+    /// Export downloaded chapters to CBZ or PDF
     Export {
         comic_id: i64,
         /// Chapter id to export; repeat for multiple. Omit for all downloaded.
@@ -77,6 +77,15 @@ enum Command {
         /// Export directory (default: <download_root>/exports).
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Output format: cbz or pdf.
+        #[arg(long, default_value = "cbz")]
+        format: String,
+        /// Skip existing export files.
+        #[arg(long)]
+        skip_existing: bool,
+        /// Overwrite existing export files.
+        #[arg(long)]
+        overwrite: bool,
     },
     /// Diagnose platform, proxies and mirrors
     Doctor,
@@ -207,6 +216,9 @@ fn main() -> anyhow::Result<()> {
             manager.configure(
                 settings.download.active_chapters,
                 settings.download.page_workers,
+                settings.download.retry_attempts,
+                settings.download.retry_base_ms,
+                settings.download.page_interval_ms,
             );
             manager.restore(Arc::clone(&client))?;
             let comic = client.get_comic(comic_id)?;
@@ -315,8 +327,26 @@ fn main() -> anyhow::Result<()> {
             comic_id,
             chapters,
             out,
+            format,
+            skip_existing,
+            overwrite,
         }) => {
-            let report = m18c_infra::export::export_comic(comic_id, &chapters, out.as_deref())?;
+            let format = m18c_infra::export::ExportFormat::parse(&format)
+                .ok_or_else(|| anyhow::anyhow!("format must be cbz or pdf"))?;
+            let skip = if overwrite {
+                false
+            } else if skip_existing {
+                true
+            } else {
+                m18c_infra::settings::Settings::load()?.export.skip_mode != "overwrite"
+            };
+            let report = m18c_infra::export::export_comic(
+                comic_id,
+                &chapters,
+                format,
+                out.as_deref(),
+                skip,
+            )?;
             if cli.json {
                 let value = serde_json::json!({
                     "reports": report
@@ -327,8 +357,10 @@ fn main() -> anyhow::Result<()> {
                             "chapter_id": item.chapter_id,
                             "title": item.title,
                             "path": item.path.display().to_string(),
+                            "format": item.format,
                             "pages": item.pages,
                             "bytes": item.bytes,
+                            "skipped": item.skipped,
                         }))
                         .collect::<Vec<_>>(),
                     "failures": report
@@ -344,9 +376,11 @@ fn main() -> anyhow::Result<()> {
             } else {
                 for item in &report.reports {
                     println!(
-                        "{} ({} pages) -> {}",
+                        "{} ({} pages, {} kB){} -> {}",
                         item.title,
                         item.pages,
+                        item.bytes / 1024,
+                        if item.skipped { " [skipped]" } else { "" },
                         item.path.display()
                     );
                 }
@@ -395,12 +429,22 @@ fn print_download_line(job: &DownloadJob) {
     } else {
         format!(" — {}", job.error)
     };
+    let speed = if job.status == DownloadStatus::Running && job.speed_bps > 0 {
+        format!(
+            " · {:.1} MB/s · ~{}s",
+            job.speed_bps as f64 / 1_048_576.0,
+            job.eta_secs
+        )
+    } else {
+        String::new()
+    };
     println!(
-        "[{:>4}/{}] {} · {}{}",
+        "[{:>4}/{}] {} · {}{}{}",
         job.downloaded,
         job.total,
         title,
         job.status.as_str(),
+        speed,
         error
     );
 }

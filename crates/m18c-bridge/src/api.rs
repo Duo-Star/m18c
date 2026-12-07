@@ -99,6 +99,9 @@ pub struct DownloadJobDto {
     pub chapter_title: String,
     pub downloaded: u32,
     pub total: u32,
+    pub bytes: u64,
+    pub speed_bps: u64,
+    pub eta_secs: u32,
     pub status: String,
     pub error: String,
     pub output_dir: String,
@@ -138,6 +141,15 @@ pub struct DownloadSettingsDto {
     pub active_chapters: u32,
     pub page_workers: u32,
     pub auto_resume: bool,
+    pub retry_attempts: u32,
+    pub retry_base_ms: u32,
+    pub page_interval_ms: u32,
+}
+
+/// Export settings shared with Flutter.
+#[derive(Debug, Clone)]
+pub struct ExportSettingsDto {
+    pub skip_mode: String,
 }
 
 /// Cache settings shared with Flutter.
@@ -153,6 +165,7 @@ pub struct SettingsDto {
     pub network: NetworkSettingsDto,
     pub download: DownloadSettingsDto,
     pub cache: CacheSettingsDto,
+    pub export: ExportSettingsDto,
 }
 
 /// Page cache usage.
@@ -195,8 +208,10 @@ pub struct ExportReportDto {
     pub chapter_id: i64,
     pub title: String,
     pub path: String,
+    pub format: String,
     pub pages: u32,
     pub bytes: u64,
+    pub skipped: bool,
 }
 
 /// One chapter that could not be exported.
@@ -234,9 +249,15 @@ impl From<&m18c_infra::settings::Settings> for SettingsDto {
                 active_chapters: settings.download.active_chapters,
                 page_workers: settings.download.page_workers,
                 auto_resume: settings.download.auto_resume,
+                retry_attempts: settings.download.retry_attempts,
+                retry_base_ms: settings.download.retry_base_ms,
+                page_interval_ms: settings.download.page_interval_ms,
             },
             cache: CacheSettingsDto {
                 page_cache_max_mb: settings.cache.page_cache_max_mb,
+            },
+            export: ExportSettingsDto {
+                skip_mode: settings.export.skip_mode.clone(),
             },
         }
     }
@@ -263,9 +284,15 @@ fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
             active_chapters: dto.download.active_chapters,
             page_workers: dto.download.page_workers,
             auto_resume: dto.download.auto_resume,
+            retry_attempts: dto.download.retry_attempts,
+            retry_base_ms: dto.download.retry_base_ms,
+            page_interval_ms: dto.download.page_interval_ms,
         },
         cache: m18c_infra::settings::CacheSettings {
             page_cache_max_mb: dto.cache.page_cache_max_mb,
+        },
+        export: m18c_infra::settings::ExportSettings {
+            skip_mode: dto.export.skip_mode,
         },
     }
 }
@@ -392,6 +419,9 @@ pub fn initialize_app() -> anyhow::Result<()> {
     manager.configure(
         settings.download.active_chapters,
         settings.download.page_workers,
+        settings.download.retry_attempts,
+        settings.download.retry_base_ms,
+        settings.download.page_interval_ms,
     );
     manager.restore(client()?)?;
     Ok(())
@@ -414,9 +444,18 @@ pub fn save_settings(settings: SettingsDto) -> anyhow::Result<()> {
     DownloadManager::global().configure(
         settings.download.active_chapters,
         settings.download.page_workers,
+        settings.download.retry_attempts,
+        settings.download.retry_base_ms,
+        settings.download.page_interval_ms,
     );
     let mut guard = client_cell().lock().unwrap_or_else(PoisonError::into_inner);
     *guard = Some(client);
+    Ok(())
+}
+
+/// Open a file or folder with the OS default handler (desktop).
+pub fn open_path(path: String) -> anyhow::Result<()> {
+    m18c_infra::platform::open_path(std::path::Path::new(&path))?;
     Ok(())
 }
 
@@ -570,15 +609,29 @@ fn library_comic_dto(comic: m18c_infra::library::LibraryComic) -> LibraryComicDt
     }
 }
 
-/// Export one downloaded chapter as CBZ.
-pub fn export_chapter_cbz(comic_id: i64, chapter_id: i64) -> anyhow::Result<ExportReportDto> {
-    let report = m18c_infra::export::export_chapter(comic_id, chapter_id, None)?;
+/// Export one downloaded chapter. `format` is `cbz` or `pdf`.
+pub fn export_chapter(
+    comic_id: i64,
+    chapter_id: i64,
+    format: String,
+    skip_existing: bool,
+) -> anyhow::Result<ExportReportDto> {
+    let format = export_format(&format)?;
+    let report =
+        m18c_infra::export::export_chapter(comic_id, chapter_id, format, None, skip_existing)?;
     Ok(export_report_dto(report))
 }
 
 /// Export all downloaded chapters of a comic, or only `chapter_ids`.
-pub fn export_comic_cbz(comic_id: i64, chapter_ids: Vec<i64>) -> anyhow::Result<ComicExportDto> {
-    let report = m18c_infra::export::export_comic(comic_id, &chapter_ids, None)?;
+pub fn export_comic(
+    comic_id: i64,
+    chapter_ids: Vec<i64>,
+    format: String,
+    skip_existing: bool,
+) -> anyhow::Result<ComicExportDto> {
+    let format = export_format(&format)?;
+    let report =
+        m18c_infra::export::export_comic(comic_id, &chapter_ids, format, None, skip_existing)?;
     Ok(ComicExportDto {
         reports: report.reports.into_iter().map(export_report_dto).collect(),
         failures: report
@@ -592,14 +645,21 @@ pub fn export_comic_cbz(comic_id: i64, chapter_ids: Vec<i64>) -> anyhow::Result<
     })
 }
 
+fn export_format(value: &str) -> anyhow::Result<m18c_infra::export::ExportFormat> {
+    m18c_infra::export::ExportFormat::parse(value)
+        .ok_or_else(|| anyhow::anyhow!("unsupported export format: {value} (cbz|pdf)"))
+}
+
 fn export_report_dto(report: m18c_infra::export::ExportReport) -> ExportReportDto {
     ExportReportDto {
         comic_id: report.comic_id,
         chapter_id: report.chapter_id,
         title: report.title,
         path: report.path.to_string_lossy().to_string(),
+        format: report.format,
         pages: report.pages,
         bytes: report.bytes,
+        skipped: report.skipped,
     }
 }
 
@@ -689,18 +749,25 @@ pub fn download_events(sink: StreamSink<DownloadEventDto>) {
         let mut last_signature: Option<String> = None;
         loop {
             let jobs = list_downloads();
+            let any_running = jobs.iter().any(|job| job.status == "running");
             let signature = jobs
                 .iter()
                 .map(|job| {
                     format!(
-                        "{}:{}:{}:{}:{}",
-                        job.id, job.status, job.downloaded, job.total, job.error
+                        "{}:{}:{}:{}:{}:{}:{}",
+                        job.id,
+                        job.status,
+                        job.downloaded,
+                        job.total,
+                        job.bytes,
+                        job.speed_bps / 16_384,
+                        job.error
                     )
                 })
                 .collect::<Vec<_>>()
                 .join("|");
 
-            if last_signature.as_deref() != Some(signature.as_str()) {
+            if any_running || last_signature.as_deref() != Some(signature.as_str()) {
                 revision = revision.wrapping_add(1);
                 if sink.add(DownloadEventDto { jobs, revision }).is_err() {
                     // Dart cancelled the subscription.
@@ -722,6 +789,9 @@ fn download_job_dto(job: m18c_infra::download::DownloadJob) -> DownloadJobDto {
         chapter_title: job.chapter_title,
         downloaded: job.downloaded,
         total: job.total,
+        bytes: job.bytes,
+        speed_bps: job.speed_bps,
+        eta_secs: job.eta_secs,
         status: job.status.as_str().to_owned(),
         error: job.error,
         output_dir: job.output_dir.to_string_lossy().to_string(),

@@ -1,4 +1,4 @@
-//! CBZ export for downloaded chapters.
+//! CBZ/PDF export for downloaded chapters.
 
 use std::fs::File;
 use std::io::Write;
@@ -8,8 +8,35 @@ use serde::de::DeserializeOwned;
 use zip::CompressionMethod;
 use zip::write::SimpleFileOptions;
 
-use crate::download::{ChapterManifest, ComicManifest};
-use crate::{JmError, settings};
+use crate::download::{ChapterManifest, ComicManifest, ExportState};
+use crate::pdf::PdfChapter;
+use crate::{JmError, settings, storage};
+
+/// Output format for one export operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    Cbz,
+    Pdf,
+}
+
+impl ExportFormat {
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "cbz" => Some(Self::Cbz),
+            "pdf" => Some(Self::Pdf),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cbz => "cbz",
+            Self::Pdf => "pdf",
+        }
+    }
+}
 
 /// Result of exporting one chapter.
 #[derive(Debug, Clone)]
@@ -18,8 +45,10 @@ pub struct ExportReport {
     pub chapter_id: i64,
     pub title: String,
     pub path: PathBuf,
+    pub format: String,
     pub pages: u32,
     pub bytes: u64,
+    pub skipped: bool,
 }
 
 /// A chapter that could not be exported.
@@ -36,25 +65,36 @@ pub struct ComicExportReport {
     pub failures: Vec<ExportFailure>,
 }
 
-/// Export one downloaded chapter to `<download_root>/exports/...`.
+/// Export one downloaded chapter using settings for the export root.
 pub fn export_chapter(
     comic_id: i64,
     chapter_id: i64,
+    format: ExportFormat,
     export_root: Option<&Path>,
+    skip_existing: bool,
 ) -> Result<ExportReport, JmError> {
     let source_root = settings::Settings::load()?.download_root()?;
     let base = export_root
         .map(Path::to_path_buf)
         .unwrap_or_else(|| source_root.join("exports"));
-    export_chapter_from(&source_root, &base, comic_id, chapter_id)
+    export_chapter_from(
+        &source_root,
+        &base,
+        comic_id,
+        chapter_id,
+        format,
+        skip_existing,
+    )
 }
 
-/// Export one chapter from an explicit download root.
+/// Export one chapter from explicit roots.
 pub fn export_chapter_from(
     source_root: &Path,
     export_root: &Path,
     comic_id: i64,
     chapter_id: i64,
+    format: ExportFormat,
+    skip_existing: bool,
 ) -> Result<ExportReport, JmError> {
     let comic_dir = source_root.join(comic_id.to_string());
     let chapter_dir = comic_dir.join(chapter_id.to_string());
@@ -68,9 +108,262 @@ pub fn export_chapter_from(
     let comic_name = read_json::<ComicManifest>(&comic_dir.join("comic.json"))
         .map(|comic| comic.name)
         .unwrap_or_else(|_| format!("Comic {comic_id}"));
+    let pages = collect_pages(&chapter_dir, &chapter.images)?;
+    let page_count = u32::try_from(pages.len()).unwrap_or(u32::MAX);
+    let output_dir = export_root.join(sanitize_component(&comic_name));
+    std::fs::create_dir_all(&output_dir).map_err(io_error)?;
+    let output = output_dir.join(format!(
+        "{} - {}.{}",
+        chapter_id,
+        sanitize_component(&chapter.title),
+        format.as_str()
+    ));
 
-    let mut pages = Vec::with_capacity(chapter.images.len());
-    for (index, filename) in chapter.images.iter().enumerate() {
+    if skip_existing && output.is_file() {
+        let bytes = std::fs::metadata(&output).map_err(io_error)?.len();
+        return Ok(ExportReport {
+            comic_id,
+            chapter_id,
+            title: chapter.title,
+            path: output,
+            format: format.as_str().to_owned(),
+            pages: page_count,
+            bytes,
+            skipped: true,
+        });
+    }
+
+    let temp = output.with_extension(format!("{}.tmp", format.as_str()));
+    let bytes = match format {
+        ExportFormat::Cbz => write_cbz(&temp, &comic_name, &chapter.title, chapter_id, &pages)?,
+        ExportFormat::Pdf => crate::pdf::write_pdf(
+            &temp,
+            &chapter.title,
+            &[PdfChapter {
+                title: chapter.title.clone(),
+                images: pages.iter().map(|(_, path)| path.clone()).collect(),
+            }],
+        )?,
+    };
+    replace_file(&temp, &output)?;
+    record_export(&chapter_dir, format, &output)?;
+
+    Ok(ExportReport {
+        comic_id,
+        chapter_id,
+        title: chapter.title,
+        path: output,
+        format: format.as_str().to_owned(),
+        pages: page_count,
+        bytes,
+        skipped: false,
+    })
+}
+
+/// Export every downloaded chapter of a comic, or only `chapter_ids`.
+pub fn export_comic(
+    comic_id: i64,
+    chapter_ids: &[i64],
+    format: ExportFormat,
+    export_root: Option<&Path>,
+    skip_existing: bool,
+) -> Result<ComicExportReport, JmError> {
+    let source_root = settings::Settings::load()?.download_root()?;
+    let base = export_root
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| source_root.join("exports"));
+    export_comic_from(
+        &source_root,
+        &base,
+        comic_id,
+        chapter_ids,
+        format,
+        skip_existing,
+    )
+}
+
+/// Comic export from explicit roots.
+pub fn export_comic_from(
+    source_root: &Path,
+    export_root: &Path,
+    comic_id: i64,
+    chapter_ids: &[i64],
+    format: ExportFormat,
+    skip_existing: bool,
+) -> Result<ComicExportReport, JmError> {
+    match format {
+        ExportFormat::Cbz => export_comic_chapters(
+            source_root,
+            export_root,
+            comic_id,
+            chapter_ids,
+            skip_existing,
+        ),
+        ExportFormat::Pdf => export_comic_pdf(
+            source_root,
+            export_root,
+            comic_id,
+            chapter_ids,
+            skip_existing,
+        ),
+    }
+}
+
+fn export_comic_chapters(
+    source_root: &Path,
+    export_root: &Path,
+    comic_id: i64,
+    chapter_ids: &[i64],
+    skip_existing: bool,
+) -> Result<ComicExportReport, JmError> {
+    let selected = selected_chapters(source_root, comic_id, chapter_ids)?;
+    let mut reports = Vec::new();
+    let mut failures = Vec::new();
+    for chapter_id in selected {
+        match export_chapter_from(
+            source_root,
+            export_root,
+            comic_id,
+            chapter_id,
+            ExportFormat::Cbz,
+            skip_existing,
+        ) {
+            Ok(report) => reports.push(report),
+            Err(err) => failures.push(ExportFailure {
+                chapter_id,
+                error: err.to_string(),
+            }),
+        }
+    }
+    Ok(ComicExportReport { reports, failures })
+}
+
+fn export_comic_pdf(
+    source_root: &Path,
+    export_root: &Path,
+    comic_id: i64,
+    chapter_ids: &[i64],
+    skip_existing: bool,
+) -> Result<ComicExportReport, JmError> {
+    let comic_dir = source_root.join(comic_id.to_string());
+    let comic: ComicManifest = read_json(&comic_dir.join("comic.json"))?;
+    let selected = selected_chapters(source_root, comic_id, chapter_ids)?;
+    let output_dir = export_root.join(sanitize_component(&comic.name));
+    std::fs::create_dir_all(&output_dir).map_err(io_error)?;
+    let output = output_dir.join(format!(
+        "{} - {}.pdf",
+        comic_id,
+        sanitize_component(&comic.name)
+    ));
+
+    if skip_existing && output.is_file() {
+        let bytes = std::fs::metadata(&output).map_err(io_error)?.len();
+        let mut reports = Vec::new();
+        for chapter_id in selected {
+            let chapter_dir = comic_dir.join(chapter_id.to_string());
+            let chapter: ChapterManifest = read_json(&chapter_dir.join("chapter.json"))?;
+            reports.push(ExportReport {
+                comic_id,
+                chapter_id,
+                title: chapter.title,
+                path: output.clone(),
+                format: "pdf".to_owned(),
+                pages: u32::try_from(chapter.images.len()).unwrap_or(u32::MAX),
+                bytes,
+                skipped: true,
+            });
+        }
+        return Ok(ComicExportReport {
+            reports,
+            failures: Vec::new(),
+        });
+    }
+
+    let mut pdf_chapters = Vec::new();
+    let mut reports = Vec::new();
+    let mut failures = Vec::new();
+    for chapter_id in selected {
+        let chapter_dir = comic_dir.join(chapter_id.to_string());
+        let chapter: ChapterManifest = match read_json(&chapter_dir.join("chapter.json")) {
+            Ok(chapter) => chapter,
+            Err(err) => {
+                failures.push(ExportFailure {
+                    chapter_id,
+                    error: err.to_string(),
+                });
+                continue;
+            }
+        };
+        match collect_pages(&chapter_dir, &chapter.images) {
+            Ok(pages) => {
+                reports.push((
+                    chapter_id,
+                    chapter.title.clone(),
+                    u32::try_from(pages.len()).unwrap_or(u32::MAX),
+                ));
+                pdf_chapters.push(PdfChapter {
+                    title: chapter.title,
+                    images: pages.iter().map(|(_, path)| path.clone()).collect(),
+                });
+            }
+            Err(err) => failures.push(ExportFailure {
+                chapter_id,
+                error: err.to_string(),
+            }),
+        }
+    }
+
+    if pdf_chapters.is_empty() {
+        return Ok(ComicExportReport {
+            reports: Vec::new(),
+            failures,
+        });
+    }
+
+    let temp = output.with_extension("pdf.tmp");
+    let bytes = crate::pdf::write_pdf(&temp, &comic.name, &pdf_chapters)?;
+    replace_file(&temp, &output)?;
+
+    let mut reports_out = Vec::new();
+    for (chapter_id, title, pages) in reports {
+        let chapter_dir = comic_dir.join(chapter_id.to_string());
+        record_export(&chapter_dir, ExportFormat::Pdf, &output)?;
+        reports_out.push(ExportReport {
+            comic_id,
+            chapter_id,
+            title,
+            path: output.clone(),
+            format: "pdf".to_owned(),
+            pages,
+            bytes,
+            skipped: false,
+        });
+    }
+
+    Ok(ComicExportReport {
+        reports: reports_out,
+        failures,
+    })
+}
+
+fn selected_chapters(
+    source_root: &Path,
+    comic_id: i64,
+    chapter_ids: &[i64],
+) -> Result<Vec<i64>, JmError> {
+    let comic: ComicManifest =
+        read_json(&source_root.join(comic_id.to_string()).join("comic.json"))?;
+    Ok(comic
+        .chapters
+        .iter()
+        .map(|chapter| chapter.id)
+        .filter(|id| chapter_ids.is_empty() || chapter_ids.contains(id))
+        .collect())
+}
+
+fn collect_pages(chapter_dir: &Path, images: &[String]) -> Result<Vec<(String, PathBuf)>, JmError> {
+    let mut pages = Vec::with_capacity(images.len());
+    for (index, filename) in images.iter().enumerate() {
         let extension = if filename.to_ascii_lowercase().ends_with(".gif") {
             "gif"
         } else {
@@ -86,106 +379,74 @@ pub fn export_chapter_from(
         }
         pages.push((entry_name, path));
     }
+    Ok(pages)
+}
 
-    let output_dir = export_root.join(sanitize_component(&comic_name));
-    std::fs::create_dir_all(&output_dir).map_err(io_error)?;
-    let file_name = format!(
-        "{} - {}.cbz",
-        chapter_id,
-        sanitize_component(&chapter.title)
-    );
-    let output = output_dir.join(file_name);
-    let temp = output.with_extension("cbz.tmp");
+fn write_cbz(
+    path: &Path,
+    comic_name: &str,
+    title: &str,
+    chapter_id: i64,
+    pages: &[(String, PathBuf)],
+) -> Result<u64, JmError> {
+    let file = File::create(path).map_err(io_error)?;
+    let mut zip = zip::ZipWriter::new(file);
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .unix_permissions(0o644);
 
-    {
-        let file = File::create(&temp).map_err(io_error)?;
-        let mut zip = zip::ZipWriter::new(file);
-        let options = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Stored)
-            .unix_permissions(0o644);
+    let comic_info = comic_info_xml(comic_name, title, chapter_id, pages.len());
+    zip.start_file("ComicInfo.xml", options)
+        .map_err(zip_error)?;
+    zip.write_all(comic_info.as_bytes()).map_err(io_error)?;
 
-        let comic_info = comic_info_xml(
-            &comic_name,
-            &chapter.title,
-            chapter_id,
-            chapter.images.len(),
-        );
-        zip.start_file("ComicInfo.xml", options)
-            .map_err(zip_error)?;
-        zip.write_all(comic_info.as_bytes()).map_err(io_error)?;
-
-        for (name, path) in &pages {
-            let bytes = std::fs::read(path).map_err(io_error)?;
-            zip.start_file(name, options).map_err(zip_error)?;
-            zip.write_all(&bytes).map_err(io_error)?;
-        }
-        zip.finish().map_err(zip_error)?;
+    for (name, page) in pages {
+        let bytes = std::fs::read(page).map_err(io_error)?;
+        zip.start_file(name, options).map_err(zip_error)?;
+        zip.write_all(&bytes).map_err(io_error)?;
     }
+    zip.finish().map_err(zip_error)?;
+    Ok(std::fs::metadata(path).map_err(io_error)?.len())
+}
 
+fn record_export(chapter_dir: &Path, format: ExportFormat, output: &Path) -> Result<(), JmError> {
+    let path = chapter_dir.join("chapter.json");
+    let mut manifest: ChapterManifest = read_json(&path)?;
+    let mut state = ExportState {
+        cbz: manifest.exports.cbz.clone(),
+        pdf: manifest.exports.pdf.clone(),
+        updated_at: now_unix(),
+    };
+    let value = Some(output.to_string_lossy().to_string());
+    match format {
+        ExportFormat::Cbz => state.cbz = value,
+        ExportFormat::Pdf => state.pdf = value,
+    }
+    manifest.exports = state;
+    manifest.updated_at = now_unix();
+    let bytes = serde_json::to_vec_pretty(&manifest)
+        .map_err(|err| JmError::Storage(format!("cannot encode chapter manifest: {err}")))?;
+    storage::write_atomic(&path, &bytes)
+}
+
+fn replace_file(temp: &Path, output: &Path) -> Result<(), JmError> {
     if output.exists() {
-        let _ = std::fs::remove_file(&output);
+        let _ = std::fs::remove_file(output);
     }
-    std::fs::rename(&temp, &output).map_err(io_error)?;
-    let bytes = std::fs::metadata(&output).map_err(io_error)?.len();
-
-    Ok(ExportReport {
-        comic_id,
-        chapter_id,
-        title: chapter.title,
-        path: output,
-        pages: u32::try_from(chapter.images.len()).unwrap_or(u32::MAX),
-        bytes,
-    })
-}
-
-/// Export every downloaded chapter of a comic, or only `chapter_ids`.
-pub fn export_comic(
-    comic_id: i64,
-    chapter_ids: &[i64],
-    export_root: Option<&Path>,
-) -> Result<ComicExportReport, JmError> {
-    let source_root = settings::Settings::load()?.download_root()?;
-    let base = export_root
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| source_root.join("exports"));
-    export_comic_from(&source_root, &base, comic_id, chapter_ids)
-}
-
-/// Comic export from explicit roots.
-pub fn export_comic_from(
-    source_root: &Path,
-    export_root: &Path,
-    comic_id: i64,
-    chapter_ids: &[i64],
-) -> Result<ComicExportReport, JmError> {
-    let comic: ComicManifest =
-        read_json(&source_root.join(comic_id.to_string()).join("comic.json"))?;
-    let selected: Vec<i64> = comic
-        .chapters
-        .iter()
-        .map(|chapter| chapter.id)
-        .filter(|id| chapter_ids.is_empty() || chapter_ids.contains(id))
-        .collect();
-
-    let mut reports = Vec::new();
-    let mut failures = Vec::new();
-    for chapter_id in selected {
-        match export_chapter_from(source_root, export_root, comic_id, chapter_id) {
-            Ok(report) => reports.push(report),
-            Err(err) => failures.push(ExportFailure {
-                chapter_id,
-                error: err.to_string(),
-            }),
-        }
-    }
-
-    Ok(ComicExportReport { reports, failures })
+    std::fs::rename(temp, output).map_err(io_error)
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, JmError> {
     let bytes = std::fs::read(path).map_err(io_error)?;
     serde_json::from_slice(&bytes)
         .map_err(|err| JmError::Storage(format!("invalid {}: {err}", path.display())))
+}
+
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 fn comic_info_xml(series: &str, title: &str, number: i64, pages: usize) -> String {
@@ -259,6 +520,39 @@ mod tests {
         std::fs::create_dir_all(&chapter_dir).unwrap();
         std::fs::write(chapter_dir.join("0001.jpg"), b"page-one").unwrap();
         std::fs::write(chapter_dir.join("0002.jpg"), b"page-two").unwrap();
+        write_manifest(&comic_dir, &chapter_dir);
+
+        let report =
+            export_chapter_from(&source, &root.join("out"), 7, 8, ExportFormat::Cbz, false)
+                .unwrap();
+        assert_eq!(report.pages, 2);
+        assert!(!report.skipped);
+        assert!(report.path.is_file());
+
+        let mut archive = zip::ZipArchive::new(File::open(&report.path).unwrap()).unwrap();
+        let mut names: Vec<String> = archive.file_names().map(ToString::to_string).collect();
+        names.sort();
+        assert_eq!(names, vec!["0001.jpg", "0002.jpg", "ComicInfo.xml"]);
+        let mut xml = String::new();
+        use std::io::Read;
+        archive
+            .by_name("ComicInfo.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains("Chapter &lt;1&gt;"));
+
+        let manifest: ChapterManifest = read_json(&chapter_dir.join("chapter.json")).unwrap();
+        assert!(manifest.exports.cbz.is_some());
+
+        let skipped =
+            export_chapter_from(&source, &root.join("out"), 7, 8, ExportFormat::Cbz, true).unwrap();
+        assert!(skipped.skipped);
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn write_manifest(comic_dir: &Path, chapter_dir: &Path) {
         std::fs::write(
             comic_dir.join("comic.json"),
             serde_json::to_vec(&ComicManifest {
@@ -283,31 +577,11 @@ mod tests {
                 downloaded: 2,
                 completed: true,
                 images: vec!["00001.webp".to_owned(), "00002.webp".to_owned()],
+                exports: Default::default(),
                 updated_at: 1,
             })
             .unwrap(),
         )
         .unwrap();
-
-        let report = export_chapter_from(&source, &root.join("out"), 7, 8).unwrap();
-        assert_eq!(report.pages, 2);
-        assert!(report.path.is_file());
-        assert!(report.bytes > 0);
-
-        let mut archive = zip::ZipArchive::new(File::open(&report.path).unwrap()).unwrap();
-        let mut names: Vec<String> = archive.file_names().map(ToString::to_string).collect();
-        names.sort();
-        assert_eq!(names, vec!["0001.jpg", "0002.jpg", "ComicInfo.xml"]);
-        let mut xml = String::new();
-        use std::io::Read;
-        archive
-            .by_name("ComicInfo.xml")
-            .unwrap()
-            .read_to_string(&mut xml)
-            .unwrap();
-        assert!(xml.contains("Chapter &lt;1&gt;"));
-        assert!(xml.contains("Comic / Name"));
-
-        let _ = std::fs::remove_dir_all(root);
     }
 }

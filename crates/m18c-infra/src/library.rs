@@ -277,6 +277,7 @@ mod tests {
                 downloaded: 1,
                 completed: false,
                 images: vec!["00001.webp".to_owned(), "00002.webp".to_owned()],
+                exports: Default::default(),
                 updated_at: 20,
             },
         );

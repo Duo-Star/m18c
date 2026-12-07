@@ -62,11 +62,11 @@ Android 真机（vivo V2465A / Android 15）已实测：
 | 收藏夹 | ☐ |
 | 漫画详情桥接 + Flutter 详情页 | ✅（封面/作者/标签/简介/章节列表） |
 | 章节详情 / scramble_id / 图片 URL | ✅（`/chapter` + `/chapter_view_template`） |
-| 下载引擎 / 队列 / 断点续传 | ✅ v1：队列、并发、暂停/继续/删除、`comic.json`/`chapter.json`、已存在页跳过；队列持久化待做 |
+| 下载引擎 / 队列 / 断点续传 | ✅ 队列、并发、暂停/继续/删除、持久化、启动恢复、`comic.json`/`chapter.json`、已存在页跳过 |
 | 图片管线 / 阅读器 | ◐ 单页下载/拼块/JPEG + 磁盘页缓存 + Flutter 分页阅读 + 进度持久化 |
 | 本地库 / 元数据 | ✅ 扫描、统计、本地优先阅读；索引缓存待做 |
-| CBZ 导出 | ✅ 章节/漫画导出、ComicInfo.xml、CLI + Flutter |
-| CBZ/PDF 导出 | ☐ |
+| CBZ / PDF 导出 | ✅ 章节/漫画、ComicInfo.xml、PDF 合并与 outline、跳过策略 |
+| 下载速度/限速 | ✅ 每任务速度/ETA、全局页面间隔、可配置退避 |
 | 配置 / 代理设置 | ✅ `settings.toml`；线路并发探测/健康缓存待做 |
 | 日志 / 诊断 | ☐（CLI 初始化了 tracing，但无文件日志） |
 
@@ -83,6 +83,8 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 真机验证：退出阅读器再进入会恢复到上次页码。
 - 下载页单页失败自动重试 2 次（300/600ms），仍失败则任务失败可手动重试。
 - CBZ 导出：`<download_root>/exports/<comic>/<chapter>.cbz`，含 `ComicInfo.xml`。
+- PDF 导出：自写 image-only writer，`pdfinfo` 验证 137 页；合并 PDF 带章节 outline。
+- 导出跳过：ask/skip/overwrite，元数据写入 `chapter.json.exports`。
 - 阅读路径已改成“Rust 写缓存文件 + Flutter `Image.file`”；`getPage` 仍保留用于调试/测试。
 - 阅读器本地优先：`getChapterForReading` / `getLocalPagePath`，库存章节可离线打开。
 - 设置进程内缓存；网络设置保存后重建 `JmClient`，新请求生效。
@@ -94,7 +96,7 @@ Android 真机（vivo V2465A / Android 15）已实测：
 
 ## 5. 下一步建议
 
-1. 下载速度统计、可配置退避、Ctrl-C 优雅退出。
+1. 全局速度统计、Ctrl-C 优雅退出。
 2. PDF 导出与导出跳过策略。
 3. Flutter 登录页 + 收藏夹。
 4. 设置导入/导出、阅读器设置。

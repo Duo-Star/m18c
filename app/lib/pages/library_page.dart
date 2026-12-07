@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:share_plus/share_plus.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -120,25 +123,87 @@ class _LibraryComicCard extends StatelessWidget {
 
   final LibraryComicDto comic;
 
+  Future<String> _skipMode() async {
+    try {
+      final settings = await loadSettings();
+      return settings.export_.skipMode;
+    } catch (_) {
+      return 'skip';
+    }
+  }
+
   Future<void> _exportChapter(
     BuildContext context,
     LibraryChapterDto chapter,
+    String format,
   ) async {
     final strings = AppStrings.of(context);
     try {
-      final report = await exportChapterCbz(
+      final mode = await _skipMode();
+      var report = await exportChapter(
         comicId: comic.comicId,
         chapterId: chapter.chapterId,
+        format: format,
+        skipExisting: mode != 'overwrite',
       );
+      if (report.skipped && mode == 'ask' && context.mounted) {
+        final overwrite = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(strings.t('File already exists', '文件已存在')),
+            content: Text(
+              strings.t(
+                'Overwrite the existing export?',
+                '是否覆盖已有导出文件？',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(strings.t('Cancel', '取消')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(strings.t('Overwrite', '覆盖')),
+              ),
+            ],
+          ),
+        );
+        if (overwrite != true) return;
+        report = await exportChapter(
+          comicId: comic.comicId,
+          chapterId: chapter.chapterId,
+          format: format,
+          skipExisting: false,
+        );
+      }
       if (!context.mounted) return;
+      final folder = File(report.path).parent.path;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             strings.t(
-              'Exported to ${report.path}',
-              '已导出到 ${report.path}',
+              report.skipped
+                  ? 'Already exported: ${report.path}'
+                  : 'Exported to ${report.path}',
+              report.skipped
+                  ? '已导出过：${report.path}'
+                  : '已导出到 ${report.path}',
             ),
           ),
+          action: Platform.isAndroid
+              ? SnackBarAction(
+                  label: strings.t('Share', '分享'),
+                  onPressed: () {
+                    SharePlus.instance.share(
+                      ShareParams(files: [XFile(report.path)]),
+                    );
+                  },
+                )
+              : SnackBarAction(
+                  label: strings.t('Open folder', '打开目录'),
+                  onPressed: () => openPath(path: folder),
+                ),
         ),
       );
     } catch (error) {
@@ -153,22 +218,28 @@ class _LibraryComicCard extends StatelessWidget {
     }
   }
 
-  Future<void> _exportAll(BuildContext context) async {
+  Future<void> _exportAll(BuildContext context, String format) async {
     final strings = AppStrings.of(context);
     try {
-      final result = await exportComicCbz(
+      final mode = await _skipMode();
+      final result = await exportComic(
         comicId: comic.comicId,
         chapterIds: Int64List(0),
+        format: format,
+        skipExisting: mode != 'overwrite',
       );
       if (!context.mounted) return;
+      final exported =
+          result.reports.where((report) => !report.skipped).length;
+      final skipped = result.reports.length - exported;
       final message = result.failures.isEmpty
           ? strings.t(
-              'Exported ${result.reports.length} chapter(s).',
-              '已导出 ${result.reports.length} 个章节。',
+              'Exported $exported chapter(s), skipped $skipped.',
+              '已导出 $exported 个章节，跳过 $skipped 个。',
             )
           : strings.t(
-              'Exported ${result.reports.length}, failed ${result.failures.length}.',
-              '已导出 ${result.reports.length} 个，失败 ${result.failures.length} 个。',
+              'Exported $exported, skipped $skipped, failed ${result.failures.length}.',
+              '已导出 $exported 个，跳过 $skipped 个，失败 ${result.failures.length} 个。',
             );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
@@ -229,10 +300,20 @@ class _LibraryComicCard extends StatelessWidget {
           if (comic.chapters.any((chapter) => chapter.completed))
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => _exportAll(context),
-                icon: const Icon(Icons.archive_outlined, size: 18),
-                label: Text(strings.t('Export all CBZ', '导出全部 CBZ')),
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _exportAll(context, 'cbz'),
+                    icon: const Icon(Icons.archive_outlined, size: 18),
+                    label: Text(strings.t('All CBZ', '全部 CBZ')),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _exportAll(context, 'pdf'),
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                    label: Text(strings.t('All PDF', '全部 PDF')),
+                  ),
+                ],
               ),
             ),
           for (final chapter in comic.chapters)
@@ -260,11 +341,21 @@ class _LibraryComicCard extends StatelessWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    tooltip: strings.t('Export CBZ', '导出 CBZ'),
-                    onPressed: chapter.completed
-                        ? () => _exportChapter(context, chapter)
-                        : null,
+                  PopupMenuButton<String>(
+                    tooltip: strings.t('Export', '导出'),
+                    enabled: chapter.completed,
+                    onSelected: (format) =>
+                        _exportChapter(context, chapter, format),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'cbz',
+                        child: Text(strings.t('Export CBZ', '导出 CBZ')),
+                      ),
+                      PopupMenuItem(
+                        value: 'pdf',
+                        child: Text(strings.t('Export PDF', '导出 PDF')),
+                      ),
+                    ],
                     icon: const Icon(Icons.archive_outlined, size: 20),
                   ),
                   const Icon(Icons.chevron_right),

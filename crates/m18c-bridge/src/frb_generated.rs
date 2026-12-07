@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1514791298;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1253300634;
 
 // Section: executor
 
@@ -343,7 +343,7 @@ fn wire__crate__api__enqueue_comic_download_impl(
         },
     )
 }
-fn wire__crate__api__export_chapter_cbz_impl(
+fn wire__crate__api__export_chapter_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -351,7 +351,7 @@ fn wire__crate__api__export_chapter_cbz_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "export_chapter_cbz",
+            debug_name: "export_chapter",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -367,12 +367,18 @@ fn wire__crate__api__export_chapter_cbz_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_comic_id = <i64>::sse_decode(&mut deserializer);
             let api_chapter_id = <i64>::sse_decode(&mut deserializer);
+            let api_format = <String>::sse_decode(&mut deserializer);
+            let api_skip_existing = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok =
-                            crate::api::export_chapter_cbz(api_comic_id, api_chapter_id)?;
+                        let output_ok = crate::api::export_chapter(
+                            api_comic_id,
+                            api_chapter_id,
+                            api_format,
+                            api_skip_existing,
+                        )?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -380,7 +386,7 @@ fn wire__crate__api__export_chapter_cbz_impl(
         },
     )
 }
-fn wire__crate__api__export_comic_cbz_impl(
+fn wire__crate__api__export_comic_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -388,7 +394,7 @@ fn wire__crate__api__export_comic_cbz_impl(
 ) {
     FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "export_comic_cbz",
+            debug_name: "export_comic",
             port: Some(port_),
             mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
@@ -404,12 +410,18 @@ fn wire__crate__api__export_comic_cbz_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_comic_id = <i64>::sse_decode(&mut deserializer);
             let api_chapter_ids = <Vec<i64>>::sse_decode(&mut deserializer);
+            let api_format = <String>::sse_decode(&mut deserializer);
+            let api_skip_existing = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok =
-                            crate::api::export_comic_cbz(api_comic_id, api_chapter_ids)?;
+                        let output_ok = crate::api::export_comic(
+                            api_comic_id,
+                            api_chapter_ids,
+                            api_format,
+                            api_skip_existing,
+                        )?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1020,6 +1032,41 @@ fn wire__crate__api__login_impl(
         },
     )
 }
+fn wire__crate__api__open_path_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "open_path",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::open_path(api_path)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__pause_download_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1420,6 +1467,9 @@ impl SseDecode for crate::api::DownloadJobDto {
         let mut var_chapterTitle = <String>::sse_decode(deserializer);
         let mut var_downloaded = <u32>::sse_decode(deserializer);
         let mut var_total = <u32>::sse_decode(deserializer);
+        let mut var_bytes = <u64>::sse_decode(deserializer);
+        let mut var_speedBps = <u64>::sse_decode(deserializer);
+        let mut var_etaSecs = <u32>::sse_decode(deserializer);
         let mut var_status = <String>::sse_decode(deserializer);
         let mut var_error = <String>::sse_decode(deserializer);
         let mut var_outputDir = <String>::sse_decode(deserializer);
@@ -1432,6 +1482,9 @@ impl SseDecode for crate::api::DownloadJobDto {
             chapter_title: var_chapterTitle,
             downloaded: var_downloaded,
             total: var_total,
+            bytes: var_bytes,
+            speed_bps: var_speedBps,
+            eta_secs: var_etaSecs,
             status: var_status,
             error: var_error,
             output_dir: var_outputDir,
@@ -1447,11 +1500,17 @@ impl SseDecode for crate::api::DownloadSettingsDto {
         let mut var_activeChapters = <u32>::sse_decode(deserializer);
         let mut var_pageWorkers = <u32>::sse_decode(deserializer);
         let mut var_autoResume = <bool>::sse_decode(deserializer);
+        let mut var_retryAttempts = <u32>::sse_decode(deserializer);
+        let mut var_retryBaseMs = <u32>::sse_decode(deserializer);
+        let mut var_pageIntervalMs = <u32>::sse_decode(deserializer);
         return crate::api::DownloadSettingsDto {
             root: var_root,
             active_chapters: var_activeChapters,
             page_workers: var_pageWorkers,
             auto_resume: var_autoResume,
+            retry_attempts: var_retryAttempts,
+            retry_base_ms: var_retryBaseMs,
+            page_interval_ms: var_pageIntervalMs,
         };
     }
 }
@@ -1475,15 +1534,29 @@ impl SseDecode for crate::api::ExportReportDto {
         let mut var_chapterId = <i64>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
         let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_format = <String>::sse_decode(deserializer);
         let mut var_pages = <u32>::sse_decode(deserializer);
         let mut var_bytes = <u64>::sse_decode(deserializer);
+        let mut var_skipped = <bool>::sse_decode(deserializer);
         return crate::api::ExportReportDto {
             comic_id: var_comicId,
             chapter_id: var_chapterId,
             title: var_title,
             path: var_path,
+            format: var_format,
             pages: var_pages,
             bytes: var_bytes,
+            skipped: var_skipped,
+        };
+    }
+}
+
+impl SseDecode for crate::api::ExportSettingsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_skipMode = <String>::sse_decode(deserializer);
+        return crate::api::ExportSettingsDto {
+            skip_mode: var_skipMode,
         };
     }
 }
@@ -1788,11 +1861,13 @@ impl SseDecode for crate::api::SettingsDto {
         let mut var_network = <crate::api::NetworkSettingsDto>::sse_decode(deserializer);
         let mut var_download = <crate::api::DownloadSettingsDto>::sse_decode(deserializer);
         let mut var_cache = <crate::api::CacheSettingsDto>::sse_decode(deserializer);
+        let mut var_export_ = <crate::api::ExportSettingsDto>::sse_decode(deserializer);
         return crate::api::SettingsDto {
             ui: var_ui,
             network: var_network,
             download: var_download,
             cache: var_cache,
+            export: var_export_,
         };
     }
 }
@@ -1877,8 +1952,8 @@ fn pde_ffi_dispatcher_primary_impl(
         6 => wire__crate__api__echo_async_impl(port, ptr, rust_vec_len, data_len),
         7 => wire__crate__api__enqueue_chapter_download_impl(port, ptr, rust_vec_len, data_len),
         8 => wire__crate__api__enqueue_comic_download_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__export_chapter_cbz_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__export_comic_cbz_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__export_chapter_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__export_comic_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__fail_demo_impl(port, ptr, rust_vec_len, data_len),
         12 => wire__crate__api__get_cache_stats_impl(port, ptr, rust_vec_len, data_len),
         13 => wire__crate__api__get_chapter_impl(port, ptr, rust_vec_len, data_len),
@@ -1896,13 +1971,14 @@ fn pde_ffi_dispatcher_primary_impl(
         25 => wire__crate__api__list_downloads_impl(port, ptr, rust_vec_len, data_len),
         26 => wire__crate__api__load_settings_impl(port, ptr, rust_vec_len, data_len),
         27 => wire__crate__api__login_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__pause_download_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__remove_download_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__resume_download_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__save_reading_progress_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__save_settings_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__scan_library_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__search_comics_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__open_path_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__pause_download_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__remove_download_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__resume_download_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__save_reading_progress_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__save_settings_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__scan_library_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__search_comics_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2051,6 +2127,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::DownloadJobDto {
             self.chapter_title.into_into_dart().into_dart(),
             self.downloaded.into_into_dart().into_dart(),
             self.total.into_into_dart().into_dart(),
+            self.bytes.into_into_dart().into_dart(),
+            self.speed_bps.into_into_dart().into_dart(),
+            self.eta_secs.into_into_dart().into_dart(),
             self.status.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
             self.output_dir.into_into_dart().into_dart(),
@@ -2073,6 +2152,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::DownloadSettingsDto {
             self.active_chapters.into_into_dart().into_dart(),
             self.page_workers.into_into_dart().into_dart(),
             self.auto_resume.into_into_dart().into_dart(),
+            self.retry_attempts.into_into_dart().into_dart(),
+            self.retry_base_ms.into_into_dart().into_dart(),
+            self.page_interval_ms.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2114,8 +2196,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::ExportReportDto {
             self.chapter_id.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
             self.path.into_into_dart().into_dart(),
+            self.format.into_into_dart().into_dart(),
             self.pages.into_into_dart().into_dart(),
             self.bytes.into_into_dart().into_dart(),
+            self.skipped.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2125,6 +2209,20 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::ExportReportDto>
     for crate::api::ExportReportDto
 {
     fn into_into_dart(self) -> crate::api::ExportReportDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::ExportSettingsDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [self.skip_mode.into_into_dart().into_dart()].into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::ExportSettingsDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::ExportSettingsDto>
+    for crate::api::ExportSettingsDto
+{
+    fn into_into_dart(self) -> crate::api::ExportSettingsDto {
         self
     }
 }
@@ -2304,6 +2402,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::SettingsDto {
             self.network.into_into_dart().into_dart(),
             self.download.into_into_dart().into_dart(),
             self.cache.into_into_dart().into_dart(),
+            self.export.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2461,6 +2560,9 @@ impl SseEncode for crate::api::DownloadJobDto {
         <String>::sse_encode(self.chapter_title, serializer);
         <u32>::sse_encode(self.downloaded, serializer);
         <u32>::sse_encode(self.total, serializer);
+        <u64>::sse_encode(self.bytes, serializer);
+        <u64>::sse_encode(self.speed_bps, serializer);
+        <u32>::sse_encode(self.eta_secs, serializer);
         <String>::sse_encode(self.status, serializer);
         <String>::sse_encode(self.error, serializer);
         <String>::sse_encode(self.output_dir, serializer);
@@ -2475,6 +2577,9 @@ impl SseEncode for crate::api::DownloadSettingsDto {
         <u32>::sse_encode(self.active_chapters, serializer);
         <u32>::sse_encode(self.page_workers, serializer);
         <bool>::sse_encode(self.auto_resume, serializer);
+        <u32>::sse_encode(self.retry_attempts, serializer);
+        <u32>::sse_encode(self.retry_base_ms, serializer);
+        <u32>::sse_encode(self.page_interval_ms, serializer);
     }
 }
 
@@ -2493,8 +2598,17 @@ impl SseEncode for crate::api::ExportReportDto {
         <i64>::sse_encode(self.chapter_id, serializer);
         <String>::sse_encode(self.title, serializer);
         <String>::sse_encode(self.path, serializer);
+        <String>::sse_encode(self.format, serializer);
         <u32>::sse_encode(self.pages, serializer);
         <u64>::sse_encode(self.bytes, serializer);
+        <bool>::sse_encode(self.skipped, serializer);
+    }
+}
+
+impl SseEncode for crate::api::ExportSettingsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.skip_mode, serializer);
     }
 }
 
@@ -2720,6 +2834,7 @@ impl SseEncode for crate::api::SettingsDto {
         <crate::api::NetworkSettingsDto>::sse_encode(self.network, serializer);
         <crate::api::DownloadSettingsDto>::sse_encode(self.download, serializer);
         <crate::api::CacheSettingsDto>::sse_encode(self.cache, serializer);
+        <crate::api::ExportSettingsDto>::sse_encode(self.export, serializer);
     }
 }
 

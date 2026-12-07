@@ -13,7 +13,7 @@ use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -104,6 +104,12 @@ pub struct DownloadJob {
     pub chapter_title: String,
     pub downloaded: u32,
     pub total: u32,
+    #[serde(default)]
+    pub bytes: u64,
+    #[serde(default)]
+    pub speed_bps: u64,
+    #[serde(default)]
+    pub eta_secs: u32,
     pub status: DownloadStatus,
     pub error: String,
     pub output_dir: PathBuf,
@@ -153,6 +159,17 @@ pub struct ChapterManifest {
     #[serde(default)]
     pub images: Vec<String>,
     #[serde(default)]
+    pub exports: ExportState,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
+/// Export files recorded in a chapter manifest.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExportState {
+    pub cbz: Option<String>,
+    pub pdf: Option<String>,
     pub updated_at: u64,
 }
 
@@ -178,9 +195,61 @@ fn default_next_id() -> i64 {
 struct JobInner {
     info: Mutex<DownloadJob>,
     client: Arc<JmClient>,
+    speed: Mutex<SpeedMeter>,
     paused: AtomicBool,
     removed: AtomicBool,
     started: AtomicBool,
+}
+
+struct SpeedMeter {
+    last_sample: Instant,
+    bytes: u64,
+    pages: u32,
+    sample_bytes: u64,
+    sample_pages: u32,
+    ema_bps: f64,
+    ema_pps: f64,
+}
+
+impl SpeedMeter {
+    fn new(bytes: u64, pages: u32) -> Self {
+        Self {
+            last_sample: Instant::now(),
+            bytes,
+            pages,
+            sample_bytes: bytes,
+            sample_pages: pages,
+            ema_bps: 0.0,
+            ema_pps: 0.0,
+        }
+    }
+
+    fn record(&mut self, bytes: u64) -> (u64, f64) {
+        self.bytes = self.bytes.saturating_add(bytes);
+        self.pages = self.pages.saturating_add(1);
+        let now = Instant::now();
+        let elapsed = now.duration_since(self.last_sample).as_secs_f64();
+        if elapsed >= 0.5 {
+            let delta_bytes = self.bytes.saturating_sub(self.sample_bytes);
+            let delta_pages = self.pages.saturating_sub(self.sample_pages);
+            let bps = delta_bytes as f64 / elapsed;
+            let pps = f64::from(delta_pages) / elapsed;
+            self.ema_bps = if self.ema_bps == 0.0 {
+                bps
+            } else {
+                self.ema_bps * 0.7 + bps * 0.3
+            };
+            self.ema_pps = if self.ema_pps == 0.0 {
+                pps
+            } else {
+                self.ema_pps * 0.7 + pps * 0.3
+            };
+            self.last_sample = now;
+            self.sample_bytes = self.bytes;
+            self.sample_pages = self.pages;
+        }
+        (self.ema_bps as u64, self.ema_pps)
+    }
 }
 
 impl JobInner {
@@ -205,6 +274,24 @@ impl JobInner {
     fn is_paused(&self) -> bool {
         self.paused.load(Ordering::SeqCst)
     }
+
+    fn record_page(&self, bytes: u64) {
+        let (speed, pages_per_sec) = {
+            let mut meter = lock(&self.speed);
+            meter.record(bytes)
+        };
+        let mut info = lock(&self.info);
+        info.downloaded = info.downloaded.saturating_add(1);
+        info.bytes = info.bytes.saturating_add(bytes);
+        info.speed_bps = speed;
+        info.eta_secs = if pages_per_sec > 0.0 && info.total > info.downloaded {
+            let remaining = info.total - info.downloaded;
+            (f64::from(remaining) / pages_per_sec).ceil() as u32
+        } else {
+            0
+        };
+        info.updated_at = now_unix();
+    }
 }
 
 struct ManagerInner {
@@ -216,6 +303,10 @@ struct ManagerInner {
     next_id: AtomicI64,
     max_active: AtomicUsize,
     page_workers: AtomicUsize,
+    retry_attempts: AtomicUsize,
+    retry_base_ms: AtomicU64,
+    page_interval_ms: AtomicU64,
+    pacer: Mutex<Option<Instant>>,
     last_persist_ms: AtomicU64,
     persist_lock: Mutex<()>,
     restored: AtomicBool,
@@ -237,6 +328,10 @@ impl DownloadManager {
             next_id: AtomicI64::new(1),
             max_active: AtomicUsize::new(DEFAULT_ACTIVE_CHAPTERS),
             page_workers: AtomicUsize::new(DEFAULT_PAGE_WORKERS),
+            retry_attempts: AtomicUsize::new(2),
+            retry_base_ms: AtomicU64::new(300),
+            page_interval_ms: AtomicU64::new(0),
+            pacer: Mutex::new(None),
             last_persist_ms: AtomicU64::new(0),
             persist_lock: Mutex::new(()),
             restored: AtomicBool::new(false),
@@ -259,8 +354,15 @@ impl DownloadManager {
         MANAGER.get_or_init(Self::new)
     }
 
-    /// Apply concurrency settings at runtime.
-    pub fn configure(&self, active_chapters: u32, page_workers: u32) {
+    /// Apply concurrency and retry settings at runtime.
+    pub fn configure(
+        &self,
+        active_chapters: u32,
+        page_workers: u32,
+        retry_attempts: u32,
+        retry_base_ms: u32,
+        page_interval_ms: u32,
+    ) {
         self.inner.max_active.store(
             usize::try_from(active_chapters)
                 .unwrap_or(DEFAULT_ACTIVE_CHAPTERS)
@@ -273,6 +375,16 @@ impl DownloadManager {
                 .clamp(1, 8),
             Ordering::SeqCst,
         );
+        self.inner.retry_attempts.store(
+            usize::try_from(retry_attempts).unwrap_or(2).min(5),
+            Ordering::SeqCst,
+        );
+        self.inner
+            .retry_base_ms
+            .store(u64::from(retry_base_ms.clamp(100, 5_000)), Ordering::SeqCst);
+        self.inner
+            .page_interval_ms
+            .store(u64::from(page_interval_ms.min(2_000)), Ordering::SeqCst);
         self.inner.slot_cv.notify_all();
     }
 
@@ -340,13 +452,17 @@ impl DownloadManager {
                     .join(info.comic_id.to_string())
                     .join(info.chapter_id.to_string());
             }
+            info.speed_bps = 0;
+            info.eta_secs = 0;
 
             let should_queue = info.status == DownloadStatus::Queued;
             let paused = info.status == DownloadStatus::Paused;
             let id = info.id;
+            let speed = SpeedMeter::new(info.bytes, info.downloaded);
             restored.push(Arc::new(JobInner {
                 info: Mutex::new(info),
                 client: Arc::clone(&client),
+                speed: Mutex::new(speed),
                 paused: AtomicBool::new(paused),
                 removed: AtomicBool::new(false),
                 started: AtomicBool::new(false),
@@ -420,6 +536,9 @@ impl DownloadManager {
             chapter_title: request.chapter_title,
             downloaded: 0,
             total: 0,
+            bytes: 0,
+            speed_bps: 0,
+            eta_secs: 0,
             status: DownloadStatus::Queued,
             error: String::new(),
             output_dir: chapter_dir,
@@ -429,6 +548,7 @@ impl DownloadManager {
         let job = Arc::new(JobInner {
             info: Mutex::new(info),
             client,
+            speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(false),
             started: AtomicBool::new(false),
@@ -469,7 +589,11 @@ impl DownloadManager {
         if !job.started.load(Ordering::SeqCst) {
             lock(&self.inner.queue).retain(|queued| *queued != id);
         }
-        job.update(|info| info.status = DownloadStatus::Paused);
+        job.update(|info| {
+            info.status = DownloadStatus::Paused;
+            info.speed_bps = 0;
+            info.eta_secs = 0;
+        });
         self.persist_state();
         true
     }
@@ -713,6 +837,22 @@ fn wait_if_paused(job: &JobInner) -> bool {
     }
 }
 
+fn pace(inner: &ManagerInner) {
+    let interval = inner.page_interval_ms.load(Ordering::SeqCst);
+    if interval == 0 {
+        return;
+    }
+    let mut pacer = lock(&inner.pacer);
+    let now = Instant::now();
+    if let Some(last) = *pacer {
+        let next = last + Duration::from_millis(interval);
+        if next > now {
+            std::thread::sleep(next - now);
+        }
+    }
+    *pacer = Some(Instant::now());
+}
+
 fn run_job(inner: &Arc<ManagerInner>, job: &JobInner, page_workers: usize) {
     if job.is_removed() {
         cleanup_removed(job);
@@ -759,12 +899,15 @@ fn run_job(inner: &Arc<ManagerInner>, job: &JobInner, page_workers: usize) {
     }
 
     let downloaded = count_existing(&chapter_dir, &images);
+    let existing_bytes = existing_bytes(&chapter_dir, &images);
     let completed = !images.is_empty() && downloaded >= total;
     job.update(|info| {
         info.chapter_title = chapter.title;
         info.total = total;
         info.downloaded = downloaded;
+        info.bytes = existing_bytes;
     });
+    *lock(&job.speed) = SpeedMeter::new(existing_bytes, downloaded);
 
     let initial_record = record_chapter(job, &chapter_dir, &images, downloaded, completed);
     if job.is_removed() {
@@ -799,33 +942,44 @@ fn run_job(inner: &Arc<ManagerInner>, job: &JobInner, page_workers: usize) {
                         continue;
                     }
 
-                    let mut attempt = 0u64;
+                    let max_attempts =
+                        usize_to_u32(inner.retry_attempts.load(Ordering::SeqCst)).saturating_add(1);
+                    let base_ms = inner.retry_base_ms.load(Ordering::SeqCst);
+                    let mut attempt = 0u32;
                     loop {
                         if !wait_if_paused(job) {
                             return;
                         }
+                        pace(inner);
                         match page_cache::get_page_path(&job.client, chapter_id, filename) {
                             Ok(source) => {
-                                let result = std::fs::read(&source)
-                                    .map_err(|err| JmError::Storage(err.to_string()))
-                                    .and_then(|bytes| storage::write_atomic(&destination, &bytes));
-                                match result {
-                                    Ok(()) => {
-                                        job.update(|info| {
-                                            info.downloaded = info.downloaded.saturating_add(1);
-                                        });
-                                        maybe_persist(inner);
-                                    }
+                                let bytes = match std::fs::read(&source) {
+                                    Ok(bytes) => bytes,
                                     Err(err) => {
-                                        lock(&failures).push(format!("page {}: {err}", index + 1));
+                                        lock(&failures).push(format!(
+                                            "page {}: {}",
+                                            index + 1,
+                                            JmError::Storage(err.to_string())
+                                        ));
+                                        break;
                                     }
+                                };
+                                let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                                if let Err(err) = storage::write_atomic(&destination, &bytes) {
+                                    lock(&failures).push(format!("page {}: {err}", index + 1));
+                                } else {
+                                    job.record_page(size);
+                                    maybe_persist(inner);
                                 }
                                 break;
                             }
                             Err(err) => {
                                 attempt += 1;
-                                if attempt < 3 {
-                                    std::thread::sleep(Duration::from_millis(300 * attempt));
+                                if attempt < max_attempts {
+                                    let delay = base_ms
+                                        .saturating_mul(1u64 << (attempt - 1).min(4))
+                                        .min(10_000);
+                                    std::thread::sleep(Duration::from_millis(delay));
                                     continue;
                                 }
                                 lock(&failures).push(format!("page {}: {err}", index + 1));
@@ -871,10 +1025,14 @@ fn finish(job: &JobInner, error: Option<String>) {
         Some(error) => job.update(|info| {
             info.status = DownloadStatus::Failed;
             info.error = truncate_error(&error);
+            info.speed_bps = 0;
+            info.eta_secs = 0;
         }),
         None => job.update(|info| {
             info.status = DownloadStatus::Completed;
             info.error.clear();
+            info.speed_bps = 0;
+            info.eta_secs = 0;
         }),
     }
 }
@@ -928,6 +1086,20 @@ fn count_existing(directory: &Path, images: &[String]) -> u32 {
     )
 }
 
+fn existing_bytes(directory: &Path, images: &[String]) -> u64 {
+    images
+        .iter()
+        .enumerate()
+        .filter_map(|(index, filename)| {
+            page_file(directory, index, filename)
+                .metadata()
+                .ok()
+                .filter(|metadata| metadata.is_file())
+                .map(|metadata| metadata.len())
+        })
+        .fold(0u64, u64::saturating_add)
+}
+
 fn upsert_chapter(manifest: &mut ComicManifest, entry: ChapterManifestEntry) {
     if let Some(existing) = manifest
         .chapters
@@ -942,6 +1114,14 @@ fn upsert_chapter(manifest: &mut ComicManifest, entry: ChapterManifestEntry) {
     manifest.updated_at = now_unix();
 }
 
+fn read_existing_exports(chapter_dir: &Path) -> ExportState {
+    std::fs::read(chapter_dir.join(CHAPTER_MANIFEST))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<ChapterManifest>(&bytes).ok())
+        .map(|manifest| manifest.exports)
+        .unwrap_or_default()
+}
+
 fn record_chapter(
     job: &JobInner,
     chapter_dir: &Path,
@@ -951,6 +1131,7 @@ fn record_chapter(
 ) -> Result<(), JmError> {
     let info = job.snapshot();
     let updated_at = now_unix();
+    let exports = read_existing_exports(chapter_dir);
     let chapter_manifest = ChapterManifest {
         version: MANIFEST_VERSION,
         comic_id: info.comic_id,
@@ -960,6 +1141,7 @@ fn record_chapter(
         downloaded,
         completed,
         images: images.to_vec(),
+        exports,
         updated_at,
     };
     let bytes = serde_json::to_vec_pretty(&chapter_manifest)
@@ -1127,6 +1309,9 @@ mod tests {
             chapter_title: "Chapter".to_owned(),
             downloaded: 1,
             total: 2,
+            bytes: 0,
+            speed_bps: 0,
+            eta_secs: 0,
             status: DownloadStatus::Running,
             error: String::new(),
             output_dir: chapter_dir.clone(),
@@ -1136,6 +1321,7 @@ mod tests {
         let job = JobInner {
             info: Mutex::new(info),
             client: Arc::new(JmClient::new().unwrap()),
+            speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(false),
             started: AtomicBool::new(true),
@@ -1174,6 +1360,9 @@ mod tests {
             chapter_title: "Chapter".to_owned(),
             downloaded: 1,
             total: 1,
+            bytes: 0,
+            speed_bps: 0,
+            eta_secs: 0,
             status: DownloadStatus::Completed,
             error: String::new(),
             output_dir: chapter_dir.clone(),
@@ -1183,6 +1372,7 @@ mod tests {
         let job = Arc::new(JobInner {
             info: Mutex::new(info),
             client: Arc::new(JmClient::new().unwrap()),
+            speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(false),
             started: AtomicBool::new(true),
@@ -1214,6 +1404,9 @@ mod tests {
             chapter_title: "Chapter".to_owned(),
             downloaded: 4,
             total: 10,
+            bytes: 0,
+            speed_bps: 0,
+            eta_secs: 0,
             status: DownloadStatus::Running,
             error: String::new(),
             output_dir: root.join("7").join("8"),
@@ -1225,6 +1418,7 @@ mod tests {
             let job = Arc::new(JobInner {
                 info: Mutex::new(info),
                 client: Arc::clone(&client),
+                speed: Mutex::new(SpeedMeter::new(0, 0)),
                 paused: AtomicBool::new(false),
                 removed: AtomicBool::new(false),
                 started: AtomicBool::new(false),
@@ -1264,6 +1458,9 @@ mod tests {
             chapter_title: "Chapter".to_owned(),
             downloaded: 1,
             total: 1,
+            bytes: 0,
+            speed_bps: 0,
+            eta_secs: 0,
             status: DownloadStatus::Completed,
             error: String::new(),
             output_dir: chapter_dir.clone(),
@@ -1273,6 +1470,7 @@ mod tests {
         let job = JobInner {
             info: Mutex::new(info),
             client: Arc::new(JmClient::new().unwrap()),
+            speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(true),
             started: AtomicBool::new(true),

@@ -289,6 +289,16 @@ class _DownloadCard extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (job.status == 'running' &&
+                    job.speedBps > BigInt.zero) ...[
+                  const SizedBox(width: 10),
+                  Text(
+                    '${_formatSpeed(job.speedBps)} · ${_formatEta(job.etaSecs)}',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ],
                 const Spacer(),
                 if (onPause != null)
                   IconButton(
@@ -446,4 +456,23 @@ class _EmptyDownloads extends StatelessWidget {
       ),
     );
   }
+}
+
+
+String _formatSpeed(BigInt bytesPerSecond) {
+  final value = bytesPerSecond.toDouble();
+  if (value <= 0) return '';
+  if (value < 1024) return '${value.toStringAsFixed(0)} B/s';
+  if (value < 1024 * 1024) {
+    return '${(value / 1024).toStringAsFixed(1)} KB/s';
+  }
+  return '${(value / 1024 / 1024).toStringAsFixed(1)} MB/s';
+}
+
+String _formatEta(int seconds) {
+  if (seconds <= 0) return '0s';
+  if (seconds < 60) return '${seconds}s';
+  final minutes = seconds ~/ 60;
+  final rest = seconds % 60;
+  return '${minutes}m ${rest.toString().padLeft(2, '0')}s';
 }

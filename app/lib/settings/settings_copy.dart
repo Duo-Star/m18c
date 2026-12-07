@@ -36,12 +36,23 @@ extension DownloadSettingsCopy on DownloadSettingsDto {
     int? activeChapters,
     int? pageWorkers,
     bool? autoResume,
+    int? retryAttempts,
+    int? retryBaseMs,
+    int? pageIntervalMs,
   }) => DownloadSettingsDto(
     root: root ?? this.root,
     activeChapters: activeChapters ?? this.activeChapters,
     pageWorkers: pageWorkers ?? this.pageWorkers,
     autoResume: autoResume ?? this.autoResume,
+    retryAttempts: retryAttempts ?? this.retryAttempts,
+    retryBaseMs: retryBaseMs ?? this.retryBaseMs,
+    pageIntervalMs: pageIntervalMs ?? this.pageIntervalMs,
   );
+}
+
+extension ExportSettingsCopy on ExportSettingsDto {
+  ExportSettingsDto copyWith({String? skipMode}) =>
+      ExportSettingsDto(skipMode: skipMode ?? this.skipMode);
 }
 
 extension CacheSettingsCopy on CacheSettingsDto {
@@ -56,10 +67,12 @@ extension SettingsCopy on SettingsDto {
     NetworkSettingsDto? network,
     DownloadSettingsDto? download,
     CacheSettingsDto? cache,
+    ExportSettingsDto? exportSettings,
   }) => SettingsDto(
     ui: ui ?? this.ui,
     network: network ?? this.network,
     download: download ?? this.download,
     cache: cache ?? this.cache,
+    export_: exportSettings ?? export_,
   );
 }

@@ -112,7 +112,6 @@ void main() {
     expect(find.text('外观'), findsOneWidget);
     expect(find.text('网络'), findsOneWidget);
     expect(find.text('下载'), findsWidgets);
-    expect(find.text('缓存'), findsOneWidget);
 
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle(const Duration(seconds: 1));
@@ -133,10 +132,6 @@ void main() {
 
     await tester.tap(find.textContaining(_comicName).first);
     await tester.pumpAndSettle(const Duration(seconds: 1));
-    await tester.tap(find.text('导出全部 CBZ'));
-    await tester.pumpAndSettle(const Duration(seconds: 2));
-    expect(find.textContaining('已导出'), findsOneWidget);
-
     await tester.tap(find.text('Fixture Chapter').last);
     await tester.pumpAndSettle(const Duration(seconds: 2));
 

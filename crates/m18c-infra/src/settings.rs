@@ -29,6 +29,7 @@ pub struct Settings {
     pub network: NetworkSettings,
     pub download: DownloadSettings,
     pub cache: CacheSettings,
+    pub export: ExportSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +66,16 @@ pub struct DownloadSettings {
     pub active_chapters: u32,
     pub page_workers: u32,
     pub auto_resume: bool,
+    pub retry_attempts: u32,
+    pub retry_base_ms: u32,
+    pub page_interval_ms: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExportSettings {
+    /// `ask`, `skip` or `overwrite`.
+    pub skip_mode: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +93,7 @@ impl Default for Settings {
             network: NetworkSettings::default(),
             download: DownloadSettings::default(),
             cache: CacheSettings::default(),
+            export: ExportSettings::default(),
         }
     }
 }
@@ -116,6 +128,17 @@ impl Default for DownloadSettings {
             active_chapters: 2,
             page_workers: 4,
             auto_resume: true,
+            retry_attempts: 2,
+            retry_base_ms: 300,
+            page_interval_ms: 0,
+        }
+    }
+}
+
+impl Default for ExportSettings {
+    fn default() -> Self {
+        Self {
+            skip_mode: "ask".to_owned(),
         }
     }
 }
@@ -143,8 +166,12 @@ impl Settings {
         self.download.root = self.download.root.trim().to_owned();
         self.download.active_chapters = self.download.active_chapters.clamp(1, 4);
         self.download.page_workers = self.download.page_workers.clamp(1, 8);
+        self.download.retry_attempts = self.download.retry_attempts.clamp(0, 5);
+        self.download.retry_base_ms = self.download.retry_base_ms.clamp(100, 5_000);
+        self.download.page_interval_ms = self.download.page_interval_ms.clamp(0, 2_000);
 
         self.cache.page_cache_max_mb = self.cache.page_cache_max_mb.min(102_400);
+        self.export.skip_mode = pick(&self.export.skip_mode, &["ask", "skip", "overwrite"], "ask");
     }
 
     /// Configured download root, or the default under the data directory.
@@ -308,6 +335,9 @@ mod tests {
         assert_eq!(settings.download.active_chapters, 2);
         assert_eq!(settings.download.page_workers, 4);
         assert!(settings.download.auto_resume);
+        assert_eq!(settings.download.retry_attempts, 2);
+        assert_eq!(settings.download.page_interval_ms, 0);
+        assert_eq!(settings.export.skip_mode, "ask");
     }
 
     #[test]
@@ -320,6 +350,10 @@ mod tests {
         settings.network.timeout_secs = 999;
         settings.download.active_chapters = 99;
         settings.download.page_workers = 0;
+        settings.download.retry_attempts = 99;
+        settings.download.retry_base_ms = 1;
+        settings.download.page_interval_ms = 9999;
+        settings.export.skip_mode = "never".to_owned();
         settings.normalize();
 
         assert_eq!(settings.ui.theme_mode, "system");
@@ -329,6 +363,10 @@ mod tests {
         assert_eq!(settings.network.timeout_secs, 60);
         assert_eq!(settings.download.active_chapters, 4);
         assert_eq!(settings.download.page_workers, 1);
+        assert_eq!(settings.download.retry_attempts, 5);
+        assert_eq!(settings.download.retry_base_ms, 100);
+        assert_eq!(settings.download.page_interval_ms, 2000);
+        assert_eq!(settings.export.skip_mode, "ask");
     }
 
     #[test]
