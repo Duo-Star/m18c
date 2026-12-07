@@ -15,7 +15,7 @@ class AboutSettingsPage extends StatelessWidget {
     return SettingsSubpage(
       title: strings.t('About', '关于'),
       controller: controller,
-      children: [
+      builder: (context) => [
         SettingsSection(
           title: 'm18c',
           icon: Icons.info_outline,

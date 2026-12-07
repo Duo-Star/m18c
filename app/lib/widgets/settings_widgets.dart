@@ -64,12 +64,14 @@ class SettingsSubpage extends StatelessWidget {
     super.key,
     required this.title,
     required this.controller,
-    required this.children,
+    required this.builder,
   });
 
   final String title;
   final SettingsDraftController controller;
-  final List<Widget> children;
+
+  /// Rebuilt whenever the shared draft changes, so controls reflect edits.
+  final List<Widget> Function(BuildContext context) builder;
 
   @override
   Widget build(BuildContext context) {
@@ -87,20 +89,23 @@ class SettingsSubpage extends StatelessWidget {
           const SizedBox(width: 4),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (controller.error != null)
-            Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: SelectableText(controller.error!),
+      body: AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (controller.error != null)
+              Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: SelectableText(controller.error!),
+                ),
               ),
-            ),
-          ...children,
-          const SizedBox(height: 32),
-        ],
+            ...builder(context),
+            const SizedBox(height: 32),
+          ],
+        ),
       ),
     );
   }

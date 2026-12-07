@@ -4,9 +4,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/download/download_service.dart';
 import 'package:m18c/l10n/app_strings.dart';
-import 'package:m18c/pages/related_page.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
+import 'package:m18c/settings/layout_settings.dart';
+import 'package:m18c/settings/settings_scope.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/comic_list.dart';
 import 'package:m18c/widgets/selection_bar.dart';
 
 class ComicDetailPage extends StatefulWidget {
@@ -28,9 +30,14 @@ class ComicDetailPage extends StatefulWidget {
 }
 
 class _ComicDetailPageState extends State<ComicDetailPage> {
+  final _scrollController = ScrollController();
   ComicDetailDto? _comic;
   List<SearchComicDto> _related = const [];
   bool _relatedLoading = false;
+  bool _relatedLoadingMore = false;
+  bool _relatedHasMore = false;
+  int _relatedPage = 0;
+  String? _relatedAuthor;
   bool _offline = false;
   String? _error;
   bool _loading = true;
@@ -42,7 +49,29 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_relatedHasMore ||
+        _relatedLoadingMore ||
+        _relatedAuthor == null ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 400) {
+      unawaited(_loadAuthorRelated(_relatedAuthor!, page: _relatedPage + 1));
+    }
   }
 
   Future<void> _load() async {
@@ -61,14 +90,24 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       final comic = await getComic(id: widget.comicId);
       if (!mounted) return;
       final merged = local == null ? comic : _mergeLocal(comic, local);
+      String? author;
+      for (final item in comic.author) {
+        if (item.trim().isNotEmpty) {
+          author = item;
+          break;
+        }
+      }
       setState(() {
         _comic = merged;
         _favorite = comic.isFavorite;
         _related = comic.related;
+        _relatedPage = 0;
+        _relatedHasMore = false;
+        _relatedAuthor = author;
         _offline = local != null;
       });
-      if (comic.related.isEmpty) {
-        unawaited(_loadRelated(comic.id.toInt()));
+      if (comic.related.isEmpty && author != null) {
+        unawaited(_loadAuthorRelated(author, page: 1));
       }
     } catch (error) {
       if (!mounted) return;
@@ -127,16 +166,40 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     );
   }
 
-  Future<void> _loadRelated(int comicId) async {
-    setState(() => _relatedLoading = true);
+  Future<void> _loadAuthorRelated(String author, {required int page}) async {
+    if (_relatedLoading || _relatedLoadingMore) return;
+    setState(() {
+      if (page == 1) {
+        _relatedLoading = true;
+      } else {
+        _relatedLoadingMore = true;
+      }
+    });
     try {
-      final related = await getRelatedComics(comicId: comicId);
+      final result = await searchComics(
+        keyword: author,
+        page: page,
+        sort: 'views',
+      );
       if (!mounted) return;
-      setState(() => _related = related);
+      final filtered = result.comics
+          .where((comic) => comic.id.toInt() != widget.comicId)
+          .toList(growable: false);
+      setState(() {
+        _related = page == 1 ? filtered : [..._related, ...filtered];
+        _relatedPage = page;
+        final total = result.total.toInt();
+        _relatedHasMore = total > 0 && page * 80 < total;
+      });
     } catch (_) {
-      // Related recommendations are optional.
+      if (mounted) setState(() => _relatedHasMore = false);
     } finally {
-      if (mounted) setState(() => _relatedLoading = false);
+      if (mounted) {
+        setState(() {
+          _relatedLoading = false;
+          _relatedLoadingMore = false;
+        });
+      }
     }
   }
 
@@ -382,6 +445,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
+        controller: _scrollController,
         padding: const EdgeInsets.all(16),
         children: [
           _Header(comic: comic),
@@ -524,21 +588,6 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
             _SectionTitle(
               title: strings.t('Related', '相关推荐'),
               trailing: _relatedLoading ? null : '${_related.length}',
-              action: _related.isEmpty
-                  ? null
-                  : TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => RelatedPage(
-                              comics: _related,
-                              comicName: comic.name,
-                            ),
-                          ),
-                        );
-                      },
-                      child: Text(strings.t('View all', '查看全部')),
-                    ),
             ),
             const SizedBox(height: 8),
             if (_relatedLoading && _related.isEmpty)
@@ -547,77 +596,50 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else
-              SizedBox(
-                height: 180,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _related.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (context, index) =>
-                      _RelatedCard(comic: _related[index]),
+              ComicList(
+                comics: _related,
+                columns: columnsFor(
+                  SettingsScope.of(context),
+                  ComicSurface.related,
+                  context,
+                ),
+                onTap: (comic) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ComicDetailPage(
+                        comicId: comic.id.toInt(),
+                        initialName: comic.name,
+                        initialCoverUrl: comic.coverUrl,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            if (_relatedLoadingMore)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
+            else if (_relatedHasMore)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  strings.t('Scroll down to load more.', '继续向下滚动加载更多。'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
           ],
           const SizedBox(height: 32),
         ],
-      ),
-    );
-  }
-}
-
-class _RelatedCard extends StatelessWidget {
-  const _RelatedCard({required this.comic});
-
-  final SearchComicDto comic;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 110,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ComicDetailPage(
-                comicId: comic.id.toInt(),
-                initialName: comic.name,
-                initialCoverUrl: comic.coverUrl,
-              ),
-            ),
-          );
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 110,
-                height: 146,
-                child: Image.network(
-                  comic.coverUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stack) => ColoredBox(
-                    color: scheme.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.image_not_supported_outlined,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              comic.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -736,11 +758,10 @@ class _Header extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.trailing, this.action});
+  const _SectionTitle({required this.title, this.trailing});
 
   final String title;
   final String? trailing;
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -755,7 +776,6 @@ class _SectionTitle extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
-        ?action,
       ],
     );
   }

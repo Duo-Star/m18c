@@ -30,7 +30,7 @@ class AppearanceSettingsPage extends StatelessWidget {
     return SettingsSubpage(
       title: strings.t('Appearance', '外观'),
       controller: controller,
-      children: [
+      builder: (context) => [
         SettingsSection(
           title: strings.t('Theme', '主题'),
           icon: Icons.palette_outlined,

@@ -21,65 +21,67 @@ class DisplaySettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final layout = controller.draft.layout;
-    final max = maxLayoutColumns(context);
     return SettingsSubpage(
       title: strings.t('Display', '显示'),
       controller: controller,
-      children: [
-        SettingsSection(
-          title: strings.t('Comic lists', '漫画列表'),
-          icon: Icons.grid_view_outlined,
-          children: [
-            Text(
-              strings.t(
-                'Each page remembers its own column count. This screen supports up to $max columns.',
-                '每个页面独立记忆列数。当前屏幕最多 $max 列。',
+      builder: (context) {
+        final layout = controller.draft.layout;
+        final max = maxLayoutColumns(context);
+        return [
+          SettingsSection(
+            title: strings.t('Comic lists', '漫画列表'),
+            icon: Icons.grid_view_outlined,
+            children: [
+              Text(
+                strings.t(
+                  'Each page remembers its own column count. This screen supports up to $max columns.',
+                  '每个页面独立记忆列数。当前屏幕最多 $max 列。',
+                ),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              const SizedBox(height: 14),
+              _LayoutRow(
+                label: strings.t('Home', '首页'),
+                value: layout.home,
+                max: max,
+                onChanged: (value) => _set(layout.copyWith(home: value)),
               ),
-            ),
-            const SizedBox(height: 14),
-            _LayoutRow(
-              label: strings.t('Home', '首页'),
-              value: layout.home,
-              max: max,
-              onChanged: (value) => _set(layout.copyWith(home: value)),
-            ),
-            _LayoutRow(
-              label: strings.t('Search', '搜索'),
-              value: layout.search,
-              max: max,
-              onChanged: (value) => _set(layout.copyWith(search: value)),
-            ),
-            _LayoutRow(
-              label: strings.t('Favorites', '收藏'),
-              value: layout.favorites,
-              max: max,
-              onChanged: (value) => _set(layout.copyWith(favorites: value)),
-            ),
-            _LayoutRow(
-              label: strings.t('Weekly', '每周'),
-              value: layout.weekly,
-              max: max,
-              onChanged: (value) => _set(layout.copyWith(weekly: value)),
-            ),
-            _LayoutRow(
-              label: strings.t('Library', '库存'),
-              value: layout.library_,
-              max: max,
-              onChanged: (value) => _set(layout.copyWith(library: value)),
-            ),
-            _LayoutRow(
-              label: strings.t('Related', '相关推荐'),
-              value: layout.related,
-              max: max,
-              onChanged: (value) => _set(layout.copyWith(related: value)),
-            ),
-          ],
-        ),
-      ],
+              _LayoutRow(
+                label: strings.t('Search', '搜索'),
+                value: layout.search,
+                max: max,
+                onChanged: (value) => _set(layout.copyWith(search: value)),
+              ),
+              _LayoutRow(
+                label: strings.t('Favorites', '收藏'),
+                value: layout.favorites,
+                max: max,
+                onChanged: (value) => _set(layout.copyWith(favorites: value)),
+              ),
+              _LayoutRow(
+                label: strings.t('Weekly', '每周'),
+                value: layout.weekly,
+                max: max,
+                onChanged: (value) => _set(layout.copyWith(weekly: value)),
+              ),
+              _LayoutRow(
+                label: strings.t('Library', '库存'),
+                value: layout.library_,
+                max: max,
+                onChanged: (value) => _set(layout.copyWith(library: value)),
+              ),
+              _LayoutRow(
+                label: strings.t('Related', '相关推荐'),
+                value: layout.related,
+                max: max,
+                onChanged: (value) => _set(layout.copyWith(related: value)),
+              ),
+            ],
+          ),
+        ];
+      },
     );
   }
 }

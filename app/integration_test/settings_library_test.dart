@@ -64,6 +64,31 @@ void main() {
       }),
     );
 
+    final settingsFile = File('${support.path}/settings.toml');
+    final originalSettings = await settingsFile.exists()
+        ? await settingsFile.readAsString()
+        : null;
+    var settingsText = originalSettings ?? '';
+    final libraryField = RegExp(r'^library\s*=.*$', multiLine: true);
+    if (libraryField.hasMatch(settingsText)) {
+      settingsText = settingsText.replaceAll(libraryField, 'library = 1');
+    } else if (settingsText.contains('[layout]')) {
+      settingsText = settingsText.replaceFirst(
+        '[layout]',
+        '[layout]\nlibrary = 1',
+      );
+    } else {
+      settingsText = '$settingsText\n[layout]\nlibrary = 1\n';
+    }
+    await settingsFile.writeAsString(settingsText);
+    addTearDown(() async {
+      if (originalSettings == null) {
+        if (await settingsFile.exists()) await settingsFile.delete();
+      } else {
+        await settingsFile.writeAsString(originalSettings);
+      }
+    });
+
     final queueFile = File('${support.path}/downloads.json');
     await queueFile.writeAsString(
       jsonEncode({
@@ -129,6 +154,23 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
     expect(find.text('设置'), findsWidgets);
 
+    await tester.tap(find.text('阅读器').first);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    await tester.tap(find.text('纵向'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    final verticalSelected = tester
+        .widgetList<SegmentedButton<String>>(
+          find.byType(SegmentedButton<String>),
+        )
+        .any((button) => button.selected.contains('vertical'));
+    expect(verticalSelected, isTrue);
+    final savedSettings = await File(
+      '${support.path}/settings.toml',
+    ).readAsString();
+    expect(savedSettings, contains('mode = "vertical"'));
+    Navigator.of(tester.element(find.text('纵向'))).pop();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
     await tester.tap(find.byIcon(Icons.collections_bookmark_outlined).last);
     await tester.pumpAndSettle(const Duration(seconds: 1));
     await tester.tap(find.byIcon(Icons.refresh).last);
@@ -139,8 +181,10 @@ void main() {
 
     await tester.tap(find.textContaining(_comicName).first);
     await tester.pumpAndSettle(const Duration(seconds: 1));
+    await tester.ensureVisible(find.text('Fixture Chapter').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Fixture Chapter').last);
-    await tester.pumpAndSettle(const Duration(seconds: 2));
+    await tester.pumpAndSettle(const Duration(seconds: 3));
 
     expect(find.byType(ComicDetailPage), findsOneWidget);
     expect(find.text('本地详情'), findsOneWidget);

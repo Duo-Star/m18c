@@ -33,25 +33,28 @@ class M18cApp extends StatelessWidget {
                     brightness: Brightness.dark,
                   );
 
-            return MaterialApp(
-              title: 'm18c',
-              debugShowCheckedModeBanner: false,
-              themeMode: controller.themeMode,
-              theme: ThemeData(colorScheme: lightScheme, useMaterial3: true),
-              darkTheme: ThemeData(colorScheme: darkScheme, useMaterial3: true),
-              locale: controller.locale,
-              supportedLocales: supportedAppLocales,
-              localizationsDelegates: const [
-                AppStringsDelegate(),
-                ...GlobalMaterialLocalizations.delegates,
-              ],
-              home: Builder(
-                builder: (context) {
-                  final isDark =
-                      Theme.of(context).brightness == Brightness.dark;
-                  return SettingsScope(
-                    controller: controller,
-                    child: AppShell(
+            return SettingsScope(
+              controller: controller,
+              child: MaterialApp(
+                title: 'm18c',
+                debugShowCheckedModeBanner: false,
+                themeMode: controller.themeMode,
+                theme: ThemeData(colorScheme: lightScheme, useMaterial3: true),
+                darkTheme: ThemeData(
+                  colorScheme: darkScheme,
+                  useMaterial3: true,
+                ),
+                locale: controller.locale,
+                supportedLocales: supportedAppLocales,
+                localizationsDelegates: const [
+                  AppStringsDelegate(),
+                  ...GlobalMaterialLocalizations.delegates,
+                ],
+                home: Builder(
+                  builder: (context) {
+                    final isDark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    return AppShell(
                       settingsController: controller,
                       isDark: isDark,
                       onToggleTheme: () {
@@ -65,9 +68,9 @@ class M18cApp extends StatelessWidget {
                         );
                         controller.save().catchError((Object _) {});
                       },
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             );
           },

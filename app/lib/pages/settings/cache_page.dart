@@ -61,63 +61,67 @@ class _CacheSettingsPageState extends State<CacheSettingsPage> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final theme = Theme.of(context);
-    final draft = widget.controller.draft;
     return SettingsSubpage(
       title: strings.t('Cache', '缓存'),
       controller: widget.controller,
-      children: [
-        SettingsSection(
-          title: strings.t('Page cache', '页面缓存'),
-          icon: Icons.storage_outlined,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _stats == null
-                        ? strings.t('Calculating…', '计算中…')
-                        : strings.t(
-                            '${_stats!.files} files · ${_formatBytes(_stats!.bytes)}',
-                            '${_stats!.files} 个文件 · ${_formatBytes(_stats!.bytes)}',
-                          ),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _clear,
-                  icon: const Icon(Icons.delete_sweep_outlined),
-                  label: Text(strings.t('Clear', '清理')),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<int>(
-              initialValue: _limits.contains(draft.cache.pageCacheMaxMb)
-                  ? draft.cache.pageCacheMaxMb
-                  : 0,
-              decoration: InputDecoration(
-                labelText: strings.t('Page cache limit', '页面缓存上限'),
-                border: const OutlineInputBorder(),
-              ),
-              items: [
-                for (final limit in _limits)
-                  DropdownMenuItem(
-                    value: limit,
+      builder: (context) {
+        final draft = widget.controller.draft;
+        return [
+          SettingsSection(
+            title: strings.t('Page cache', '页面缓存'),
+            icon: Icons.storage_outlined,
+            children: [
+              Row(
+                children: [
+                  Expanded(
                     child: Text(
-                      limit == 0 ? strings.t('Unlimited', '不限制') : '$limit MB',
+                      _stats == null
+                          ? strings.t('Calculating…', '计算中…')
+                          : strings.t(
+                              '${_stats!.files} files · ${_formatBytes(_stats!.bytes)}',
+                              '${_stats!.files} 个文件 · ${_formatBytes(_stats!.bytes)}',
+                            ),
+                      style: theme.textTheme.bodyMedium,
                     ),
                   ),
-              ],
-              onChanged: (value) => widget.controller.update(
-                draft.copyWith(
-                  cache: draft.cache.copyWith(pageCacheMaxMb: value ?? 0),
-                ),
-                immediate: true,
+                  TextButton.icon(
+                    onPressed: _clear,
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                    label: Text(strings.t('Clear', '清理')),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
-      ],
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int>(
+                initialValue: _limits.contains(draft.cache.pageCacheMaxMb)
+                    ? draft.cache.pageCacheMaxMb
+                    : 0,
+                decoration: InputDecoration(
+                  labelText: strings.t('Page cache limit', '页面缓存上限'),
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final limit in _limits)
+                    DropdownMenuItem(
+                      value: limit,
+                      child: Text(
+                        limit == 0
+                            ? strings.t('Unlimited', '不限制')
+                            : '$limit MB',
+                      ),
+                    ),
+                ],
+                onChanged: (value) => widget.controller.update(
+                  draft.copyWith(
+                    cache: draft.cache.copyWith(pageCacheMaxMb: value ?? 0),
+                  ),
+                  immediate: true,
+                ),
+              ),
+            ],
+          ),
+        ];
+      },
     );
   }
 }
