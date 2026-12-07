@@ -799,25 +799,38 @@ fn run_job(inner: &Arc<ManagerInner>, job: &JobInner, page_workers: usize) {
                         continue;
                     }
 
-                    match page_cache::get_page_path(&job.client, chapter_id, filename) {
-                        Ok(source) => {
-                            let result = std::fs::read(&source)
-                                .map_err(|err| JmError::Storage(err.to_string()))
-                                .and_then(|bytes| storage::write_atomic(&destination, &bytes));
-                            match result {
-                                Ok(()) => {
-                                    job.update(|info| {
-                                        info.downloaded = info.downloaded.saturating_add(1);
-                                    });
-                                    maybe_persist(inner);
-                                }
-                                Err(err) => {
-                                    lock(&failures).push(format!("page {}: {err}", index + 1));
-                                }
-                            }
+                    let mut attempt = 0u64;
+                    loop {
+                        if !wait_if_paused(job) {
+                            return;
                         }
-                        Err(err) => {
-                            lock(&failures).push(format!("page {}: {err}", index + 1));
+                        match page_cache::get_page_path(&job.client, chapter_id, filename) {
+                            Ok(source) => {
+                                let result = std::fs::read(&source)
+                                    .map_err(|err| JmError::Storage(err.to_string()))
+                                    .and_then(|bytes| storage::write_atomic(&destination, &bytes));
+                                match result {
+                                    Ok(()) => {
+                                        job.update(|info| {
+                                            info.downloaded = info.downloaded.saturating_add(1);
+                                        });
+                                        maybe_persist(inner);
+                                    }
+                                    Err(err) => {
+                                        lock(&failures).push(format!("page {}: {err}", index + 1));
+                                    }
+                                }
+                                break;
+                            }
+                            Err(err) => {
+                                attempt += 1;
+                                if attempt < 3 {
+                                    std::thread::sleep(Duration::from_millis(300 * attempt));
+                                    continue;
+                                }
+                                lock(&failures).push(format!("page {}: {err}", index + 1));
+                                break;
+                            }
                         }
                     }
                 }

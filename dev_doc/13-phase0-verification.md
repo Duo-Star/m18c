@@ -186,6 +186,10 @@ flutter test integration_test/network_test.dart -d linux
 | Linux 设置/库存集成测试 | ✅ 设置页、中英切换、库存、离线阅读 |
 | 设置持久化 | ✅ `settings.toml` 实际写入并重载 |
 | 下载队列持久化 | ✅ Rust 单测覆盖保存/恢复/running→paused |
+| Android 设置页 | ✅ 主题/动态取色/中英切换，settings.toml 落盘 |
+| Android 队列恢复 | ✅ 完成后重启仍显示，Linux 测试覆盖 paused 恢复 |
+| Android 离线阅读 | ✅ 关闭 Wi‑Fi/数据后从库存打开 137 页章节 |
+| CBZ 导出 | ✅ CLI 导出 32MB CBZ，ComicInfo.xml 正确；Linux 集成测试通过 |
 | CLI `login` | ✅ 一次成功（账号信息仅本地） |
 | `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 

@@ -150,6 +150,9 @@ cargo run -p m18c-xtask -- check-layers
 - 下载队列持久化与启动恢复：完成。
 - 设置页（主题/颜色/语言/网络/下载/缓存）：完成。
 - 本地库存扫描与本地优先阅读：完成。
+- CBZ 导出（Library 按钮 + CLI）：完成。
+- 下载单页自动重试：完成。
+- Android 真机设置页/动态取色/队列恢复/离线阅读：完成。
 - Flutter Downloads 页 + 详情页下载入口：完成。
 - 登录接口 + CLI 验证：完成（Flutter 登录页待做）。
 - Android 真机验证：完成（vivo V2465A / Android 15）。

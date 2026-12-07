@@ -59,6 +59,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ComicDetailDto dco_decode_comic_detail_dto(dynamic raw);
 
   @protected
+  ComicExportDto dco_decode_comic_export_dto(dynamic raw);
+
+  @protected
   DemoProgress dco_decode_demo_progress(dynamic raw);
 
   @protected
@@ -69,6 +72,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DownloadSettingsDto dco_decode_download_settings_dto(dynamic raw);
+
+  @protected
+  ExportFailureDto dco_decode_export_failure_dto(dynamic raw);
+
+  @protected
+  ExportReportDto dco_decode_export_report_dto(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
@@ -87,6 +96,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DownloadJobDto> dco_decode_list_download_job_dto(dynamic raw);
+
+  @protected
+  List<ExportFailureDto> dco_decode_list_export_failure_dto(dynamic raw);
+
+  @protected
+  List<ExportReportDto> dco_decode_list_export_report_dto(dynamic raw);
 
   @protected
   List<LibraryChapterDto> dco_decode_list_library_chapter_dto(dynamic raw);
@@ -190,6 +205,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ComicDetailDto sse_decode_comic_detail_dto(SseDeserializer deserializer);
 
   @protected
+  ComicExportDto sse_decode_comic_export_dto(SseDeserializer deserializer);
+
+  @protected
   DemoProgress sse_decode_demo_progress(SseDeserializer deserializer);
 
   @protected
@@ -202,6 +220,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DownloadSettingsDto sse_decode_download_settings_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ExportFailureDto sse_decode_export_failure_dto(SseDeserializer deserializer);
+
+  @protected
+  ExportReportDto sse_decode_export_report_dto(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
@@ -222,6 +246,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DownloadJobDto> sse_decode_list_download_job_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ExportFailureDto> sse_decode_list_export_failure_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ExportReportDto> sse_decode_list_export_report_dto(
     SseDeserializer deserializer,
   );
 
@@ -355,6 +389,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_comic_export_dto(
+    ComicExportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_demo_progress(DemoProgress self, SseSerializer serializer);
 
   @protected
@@ -372,6 +412,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_download_settings_dto(
     DownloadSettingsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_export_failure_dto(
+    ExportFailureDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_export_report_dto(
+    ExportReportDto self,
     SseSerializer serializer,
   );
 
@@ -402,6 +454,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_download_job_dto(
     List<DownloadJobDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_export_failure_dto(
+    List<ExportFailureDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_export_report_dto(
+    List<ExportReportDto> self,
     SseSerializer serializer,
   );
 

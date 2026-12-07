@@ -18,13 +18,15 @@
 - 本地库存扫描与本地优先阅读
 - 设置页：主题、颜色、语言、网络、下载、缓存
 - `settings.toml` 持久化，网络设置重建 HTTP 客户端
+- CBZ 导出（Library 按钮 + CLI，含 ComicInfo.xml）
+- 下载单页失败自动重试（2 次，300/600ms）
 - Android 真机验证（vivo V2465A / Android 15）
 - Linux 桌面集成测试：设置页、中英切换、库存、离线阅读
 
 未完成：
 
-- 自动重试/退避、速度统计、Ctrl-C 优雅退出
-- CBZ / PDF 导出
+- 速度统计、可配置退避、Ctrl-C 优雅退出
+- PDF 导出、导出跳过策略
 - Flutter 登录页、收藏夹、每周必看
 - 设置导入/导出、阅读器设置
 - 阅读历史、书签、章节切换
@@ -38,7 +40,7 @@ m18c/
 │   ├── m18c-domain/     纯类型（ID、搜索、漫画、章节、用户）
 │   ├── m18c-core/       端口（Clock/EventSink），状态机待完善
 │   ├── m18c-infra/      crypto、jm、page_cache、reading、storage、
-│   │                    download、settings、library
+│   │                    download、settings、library、export
 │   ├── m18c-app/        共享应用服务
 │   ├── m18c-bridge/     FRB API（cdylib）
 │   ├── m18c-cli/        CLI
@@ -94,6 +96,8 @@ cargo run -p m18c-cli -- pages 384524
 cargo run -p m18c-cli -- page 384524 00001.webp --out /tmp/page1.jpg
 cargo run -p m18c-cli -- download 384524 --out /tmp/dl --limit-chapters 1
 cargo run -p m18c-cli -- download 384524 --chapter 384524 --out /tmp/dl
+cargo run -p m18c-cli -- export 384524 --out /tmp/exports
+cargo run -p m18c-cli -- --json export 384524
 cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 ```
 
@@ -165,16 +169,29 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 - 设置页显示文件数与大小，可一键清理。
 - 缓存上限为 0 表示不限制；超过上限按修改时间删除最旧页面。
 
+### CBZ 导出
+
+- `export::export_chapter` / `export_comic`。
+- 输出：`<download_root>/exports/<漫画名>/<chapter_id> - <章节名>.cbz`。
+- 压缩方式为 Stored，图片不重复压缩；先写 `.tmp` 再 rename。
+- 包含 `ComicInfo.xml`（Title / Series / Number / PageCount）。
+- 文件名过滤 Windows/Unix 非法字符。
+- CLI：`m18c export <comic_id> [--chapter <id>] [--out <dir>]`。
+- Flutter Library 页支持单章导出和“导出全部”。
+
 ## 5. 本轮完成
 
 - `settings.rs`：TOML schema、默认值、校验、缓存、原子保存
 - `JmClientConfig`：代理、镜像、超时；保存设置后重建客户端
 - 下载队列 `downloads.json`、启动恢复、历史裁剪、损坏回退
 - `library.rs`：库存扫描、章节合并、本地页解析
+- `export.rs`：CBZ + `ComicInfo.xml`，CLI 与 Flutter 入口
+- 下载单页自动重试（3 次尝试）
 - 阅读器本地优先，已下载章节可离线打开
 - Flutter：Settings 页、Library 页、中英切换、动态取色入口
 - 下载页与详情页文案接入中英切换
-- Linux 集成测试：设置页、语言切换、库存、离线阅读
+- Linux 集成测试：设置页、语言切换、恢复队列、库存、离线阅读、CBZ 导出
+- Android 真机：设置页、动态取色、中英切换、队列恢复、离线阅读
 
 ## 6. 已知问题
 
@@ -182,27 +199,27 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 2. Android 下载目录固定为应用目录，不能使用 SAF 选择外部目录。
 3. 动态取色依赖 `dynamic_color`，Linux 上回落预设色；Android 真机待复验。
 4. 下载队列恢复后按章节重新获取元数据（首个网络请求），不是完全离线恢复。
-5. 自动重试/退避、速度统计、最小间隔未实现；失败任务需手动重试。
+5. 速度统计、可配置退避、最小间隔未实现；单页固定重试 2 次。
 6. 删除任务没有二次确认；Flutter 侧点击即删。
-7. 页面下载仍经过页缓存，非流式落盘；大图内存占用待优化。
-8. 登录只在 Rust/CLI 验证；Flutter 登录页/会话状态未接。
-9. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
-10. 无文件日志（CLI 有 tracing，但无滚动文件）。
+7. CBZ 输出在应用数据目录，尚无“打开目录/分享”入口。
+8. 页面下载仍经过页缓存，非流式落盘；大图内存占用待优化。
+9. 登录只在 Rust/CLI 验证；Flutter 登录页/会话状态未接。
+10. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
+11. 无文件日志（CLI 有 tracing，但无滚动文件）。
 
 ## 7. 下一步建议（按优先级）
 
-1. **自动重试与下载体验**
-   - 指数退避、全局/任务速度、最小间隔
+1. **下载体验**
+   - 全局/任务速度、可配置退避、最小间隔
    - Ctrl-C 优雅退出与状态落盘
-2. **导出**
-   - CBZ + ComicInfo.xml
-   - PDF 逐章/合并
+2. **PDF 导出与导出策略**
+   - PDF 逐章/合并、跳过已导出、导出标记
 3. **Flutter 登录页 + 收藏夹**
 4. **设置导入/导出、阅读器设置**
 5. **本地库存增强**
    - 缓存索引、删除/更新、封面离线缓存
 6. **Android 真机复验**
-   - 动态取色、设置页触控、队列恢复、离线阅读
+   - 完成设置页/导出按钮的最终验收
 
 ## 8. 本地敏感信息
 

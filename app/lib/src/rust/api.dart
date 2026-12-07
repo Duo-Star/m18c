@@ -7,8 +7,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_client`, `client_cell`, `client`, `download_job_dto`, `library_comic_dto`, `rebuild_client`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_report_dto`, `library_comic_dto`, `settings_from_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -152,6 +152,24 @@ Future<String?> getLocalPagePath({
 /// Scan the configured download root for downloaded comics.
 Future<List<LibraryComicDto>> scanLibrary() =>
     RustLib.instance.api.crateApiScanLibrary();
+
+/// Export one downloaded chapter as CBZ.
+Future<ExportReportDto> exportChapterCbz({
+  required PlatformInt64 comicId,
+  required PlatformInt64 chapterId,
+}) => RustLib.instance.api.crateApiExportChapterCbz(
+  comicId: comicId,
+  chapterId: chapterId,
+);
+
+/// Export all downloaded chapters of a comic, or only `chapter_ids`.
+Future<ComicExportDto> exportComicCbz({
+  required PlatformInt64 comicId,
+  required Int64List chapterIds,
+}) => RustLib.instance.api.crateApiExportComicCbz(
+  comicId: comicId,
+  chapterIds: chapterIds,
+);
 
 /// Fetch and un-scramble one page, ready for `Image.memory`.
 Future<PageImageDto> getPage({
@@ -319,6 +337,25 @@ class ComicDetailDto {
           chapters == other.chapters;
 }
 
+/// Comic-level export result.
+class ComicExportDto {
+  final List<ExportReportDto> reports;
+  final List<ExportFailureDto> failures;
+
+  const ComicExportDto({required this.reports, required this.failures});
+
+  @override
+  int get hashCode => reports.hashCode ^ failures.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComicExportDto &&
+          runtimeType == other.runtimeType &&
+          reports == other.reports &&
+          failures == other.failures;
+}
+
 /// Lightweight progress event used by the Phase 0 integration spike.
 class DemoProgress {
   final int current;
@@ -453,6 +490,65 @@ class DownloadSettingsDto {
           activeChapters == other.activeChapters &&
           pageWorkers == other.pageWorkers &&
           autoResume == other.autoResume;
+}
+
+/// One chapter that could not be exported.
+class ExportFailureDto {
+  final PlatformInt64 chapterId;
+  final String error;
+
+  const ExportFailureDto({required this.chapterId, required this.error});
+
+  @override
+  int get hashCode => chapterId.hashCode ^ error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportFailureDto &&
+          runtimeType == other.runtimeType &&
+          chapterId == other.chapterId &&
+          error == other.error;
+}
+
+/// One exported CBZ file.
+class ExportReportDto {
+  final PlatformInt64 comicId;
+  final PlatformInt64 chapterId;
+  final String title;
+  final String path;
+  final int pages;
+  final BigInt bytes;
+
+  const ExportReportDto({
+    required this.comicId,
+    required this.chapterId,
+    required this.title,
+    required this.path,
+    required this.pages,
+    required this.bytes,
+  });
+
+  @override
+  int get hashCode =>
+      comicId.hashCode ^
+      chapterId.hashCode ^
+      title.hashCode ^
+      path.hashCode ^
+      pages.hashCode ^
+      bytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportReportDto &&
+          runtimeType == other.runtimeType &&
+          comicId == other.comicId &&
+          chapterId == other.chapterId &&
+          title == other.title &&
+          path == other.path &&
+          pages == other.pages &&
+          bytes == other.bytes;
 }
 
 /// One downloaded chapter in the local library.

@@ -68,6 +68,16 @@ enum Command {
         #[arg(long, default_value = ".")]
         out: PathBuf,
     },
+    /// Export downloaded chapters to CBZ
+    Export {
+        comic_id: i64,
+        /// Chapter id to export; repeat for multiple. Omit for all downloaded.
+        #[arg(long = "chapter")]
+        chapters: Vec<i64>,
+        /// Export directory (default: <download_root>/exports).
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Diagnose platform, proxies and mirrors
     Doctor,
 }
@@ -299,6 +309,58 @@ fn main() -> anyhow::Result<()> {
 
             if failed > 0 {
                 anyhow::bail!("{failed} chapter download(s) failed");
+            }
+        }
+        Some(Command::Export {
+            comic_id,
+            chapters,
+            out,
+        }) => {
+            let report = m18c_infra::export::export_comic(comic_id, &chapters, out.as_deref())?;
+            if cli.json {
+                let value = serde_json::json!({
+                    "reports": report
+                        .reports
+                        .iter()
+                        .map(|item| serde_json::json!({
+                            "comic_id": item.comic_id,
+                            "chapter_id": item.chapter_id,
+                            "title": item.title,
+                            "path": item.path.display().to_string(),
+                            "pages": item.pages,
+                            "bytes": item.bytes,
+                        }))
+                        .collect::<Vec<_>>(),
+                    "failures": report
+                        .failures
+                        .iter()
+                        .map(|item| serde_json::json!({
+                            "chapter_id": item.chapter_id,
+                            "error": item.error,
+                        }))
+                        .collect::<Vec<_>>(),
+                });
+                println!("{}", serde_json::to_string_pretty(&value)?);
+            } else {
+                for item in &report.reports {
+                    println!(
+                        "{} ({} pages) -> {}",
+                        item.title,
+                        item.pages,
+                        item.path.display()
+                    );
+                }
+                for failure in &report.failures {
+                    println!("failed {}: {}", failure.chapter_id, failure.error);
+                }
+                println!(
+                    "exported {} chapter(s), failed {}",
+                    report.reports.len(),
+                    report.failures.len()
+                );
+            }
+            if !report.failures.is_empty() {
+                anyhow::bail!("{} chapter export(s) failed", report.failures.len());
             }
         }
         Some(Command::Doctor) => {

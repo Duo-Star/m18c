@@ -1,3 +1,4 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/chapter_reader_page.dart';
@@ -119,6 +120,71 @@ class _LibraryComicCard extends StatelessWidget {
 
   final LibraryComicDto comic;
 
+  Future<void> _exportChapter(
+    BuildContext context,
+    LibraryChapterDto chapter,
+  ) async {
+    final strings = AppStrings.of(context);
+    try {
+      final report = await exportChapterCbz(
+        comicId: comic.comicId,
+        chapterId: chapter.chapterId,
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t(
+              'Exported to ${report.path}',
+              '已导出到 ${report.path}',
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t('Export failed: $error', '导出失败：$error'),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _exportAll(BuildContext context) async {
+    final strings = AppStrings.of(context);
+    try {
+      final result = await exportComicCbz(
+        comicId: comic.comicId,
+        chapterIds: Int64List(0),
+      );
+      if (!context.mounted) return;
+      final message = result.failures.isEmpty
+          ? strings.t(
+              'Exported ${result.reports.length} chapter(s).',
+              '已导出 ${result.reports.length} 个章节。',
+            )
+          : strings.t(
+              'Exported ${result.reports.length}, failed ${result.failures.length}.',
+              '已导出 ${result.reports.length} 个，失败 ${result.failures.length} 个。',
+            );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t('Export failed: $error', '导出失败：$error'),
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
@@ -160,6 +226,15 @@ class _LibraryComicCard extends StatelessWidget {
           ),
         ),
         children: [
+          if (comic.chapters.any((chapter) => chapter.completed))
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _exportAll(context),
+                icon: const Icon(Icons.archive_outlined, size: 18),
+                label: Text(strings.t('Export all CBZ', '导出全部 CBZ')),
+              ),
+            ),
           for (final chapter in comic.chapters)
             ListTile(
               dense: true,
@@ -182,7 +257,19 @@ class _LibraryComicCard extends StatelessWidget {
                   '${chapter.downloaded}/${chapter.pages} 页',
                 ),
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: strings.t('Export CBZ', '导出 CBZ'),
+                    onPressed: chapter.completed
+                        ? () => _exportChapter(context, chapter)
+                        : null,
+                    icon: const Icon(Icons.archive_outlined, size: 20),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(

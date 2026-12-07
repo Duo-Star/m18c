@@ -91,6 +91,10 @@ void main() {
     addTearDown(() async {
       if (await queueFile.exists()) await queueFile.delete();
       if (await comicDir.exists()) await comicDir.delete(recursive: true);
+      final exportDir = Directory(
+        '${support.path}/downloads/exports/$_comicName',
+      );
+      if (await exportDir.exists()) await exportDir.delete(recursive: true);
     });
 
     await app.main();
@@ -129,6 +133,10 @@ void main() {
 
     await tester.tap(find.textContaining(_comicName).first);
     await tester.pumpAndSettle(const Duration(seconds: 1));
+    await tester.tap(find.text('导出全部 CBZ'));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(find.textContaining('已导出'), findsOneWidget);
+
     await tester.tap(find.text('Fixture Chapter').last);
     await tester.pumpAndSettle(const Duration(seconds: 2));
 

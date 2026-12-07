@@ -188,6 +188,31 @@ pub struct LibraryComicDto {
     pub path: String,
 }
 
+/// One exported CBZ file.
+#[derive(Debug, Clone)]
+pub struct ExportReportDto {
+    pub comic_id: i64,
+    pub chapter_id: i64,
+    pub title: String,
+    pub path: String,
+    pub pages: u32,
+    pub bytes: u64,
+}
+
+/// One chapter that could not be exported.
+#[derive(Debug, Clone)]
+pub struct ExportFailureDto {
+    pub chapter_id: i64,
+    pub error: String,
+}
+
+/// Comic-level export result.
+#[derive(Debug, Clone)]
+pub struct ComicExportDto {
+    pub reports: Vec<ExportReportDto>,
+    pub failures: Vec<ExportFailureDto>,
+}
+
 impl From<&m18c_infra::settings::Settings> for SettingsDto {
     fn from(settings: &m18c_infra::settings::Settings) -> Self {
         Self {
@@ -542,6 +567,39 @@ fn library_comic_dto(comic: m18c_infra::library::LibraryComic) -> LibraryComicDt
                 path: chapter.path.to_string_lossy().to_string(),
             })
             .collect(),
+    }
+}
+
+/// Export one downloaded chapter as CBZ.
+pub fn export_chapter_cbz(comic_id: i64, chapter_id: i64) -> anyhow::Result<ExportReportDto> {
+    let report = m18c_infra::export::export_chapter(comic_id, chapter_id, None)?;
+    Ok(export_report_dto(report))
+}
+
+/// Export all downloaded chapters of a comic, or only `chapter_ids`.
+pub fn export_comic_cbz(comic_id: i64, chapter_ids: Vec<i64>) -> anyhow::Result<ComicExportDto> {
+    let report = m18c_infra::export::export_comic(comic_id, &chapter_ids, None)?;
+    Ok(ComicExportDto {
+        reports: report.reports.into_iter().map(export_report_dto).collect(),
+        failures: report
+            .failures
+            .into_iter()
+            .map(|failure| ExportFailureDto {
+                chapter_id: failure.chapter_id,
+                error: failure.error,
+            })
+            .collect(),
+    })
+}
+
+fn export_report_dto(report: m18c_infra::export::ExportReport) -> ExportReportDto {
+    ExportReportDto {
+        comic_id: report.comic_id,
+        chapter_id: report.chapter_id,
+        title: report.title,
+        path: report.path.to_string_lossy().to_string(),
+        pages: report.pages,
+        bytes: report.bytes,
     }
 }
 

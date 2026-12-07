@@ -65,6 +65,7 @@ Android 真机（vivo V2465A / Android 15）已实测：
 | 下载引擎 / 队列 / 断点续传 | ✅ v1：队列、并发、暂停/继续/删除、`comic.json`/`chapter.json`、已存在页跳过；队列持久化待做 |
 | 图片管线 / 阅读器 | ◐ 单页下载/拼块/JPEG + 磁盘页缓存 + Flutter 分页阅读 + 进度持久化 |
 | 本地库 / 元数据 | ✅ 扫描、统计、本地优先阅读；索引缓存待做 |
+| CBZ 导出 | ✅ 章节/漫画导出、ComicInfo.xml、CLI + Flutter |
 | CBZ/PDF 导出 | ☐ |
 | 配置 / 代理设置 | ✅ `settings.toml`；线路并发探测/健康缓存待做 |
 | 日志 / 诊断 | ☐（CLI 初始化了 tracing，但无文件日志） |
@@ -80,6 +81,8 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 页面加载取消令牌已实现：`CancellationToken` + `tokio::select!`，并有预取消竞态处理。
 - 阅读器底部已改为自绘 `PageScrubber`，拖动跟手、拖动时显示页码气泡。
 - 真机验证：退出阅读器再进入会恢复到上次页码。
+- 下载页单页失败自动重试 2 次（300/600ms），仍失败则任务失败可手动重试。
+- CBZ 导出：`<download_root>/exports/<comic>/<chapter>.cbz`，含 `ComicInfo.xml`。
 - 阅读路径已改成“Rust 写缓存文件 + Flutter `Image.file`”；`getPage` 仍保留用于调试/测试。
 - 阅读器本地优先：`getChapterForReading` / `getLocalPagePath`，库存章节可离线打开。
 - 设置进程内缓存；网络设置保存后重建 `JmClient`，新请求生效。
@@ -91,8 +94,8 @@ Android 真机（vivo V2465A / Android 15）已实测：
 
 ## 5. 下一步建议
 
-1. 自动重试/退避、速度统计、Ctrl-C 优雅退出。
-2. CBZ/PDF 导出。
+1. 下载速度统计、可配置退避、Ctrl-C 优雅退出。
+2. PDF 导出与导出跳过策略。
 3. Flutter 登录页 + 收藏夹。
 4. 设置导入/导出、阅读器设置。
-5. Android 真机复验动态取色与设置页。
+5. 本地库存索引缓存与删除/更新。
