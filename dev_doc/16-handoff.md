@@ -22,7 +22,8 @@
 - 导出跳过策略、导出标记、桌面打开目录、Android 分享
 - 下载速度/ETA、可配置退避、页面最小间隔
 - 下载单页失败自动重试
-- Android 真机验证（vivo V2465A / Android 15）
+- Android 真机验证（vivo V2465A / Android 15）：设置、动态色、语言、
+  队列恢复、离线阅读、CBZ/PDF 导出、跳过询问、系统分享
 - Linux 桌面集成测试：设置页、中英切换、库存、离线阅读
 
 未完成：
@@ -186,7 +187,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 - `export::export_chapter` / `export_comic`。
 - 输出：`<download_root>/exports/<漫画名>/<chapter_id> - <章节名>.cbz|pdf`。
 - CBZ 使用 Stored，先写 `.tmp` 再 rename，包含 `ComicInfo.xml`。
-- PDF 使用自写 image-only writer：JPEG DCTDecode、多章合并、章节 outline，不依赖字体。
+- PDF 使用自写 image-only writer：已有 JPEG 直接 DCTDecode 嵌入，非 JPEG 才转码；多章合并、章节 outline，不依赖字体。
 - 文件名过滤 Windows/Unix 非法字符。
 - 跳过策略：`ask` / `skip` / `overwrite`；CLI 可用 `--skip-existing` / `--overwrite`。
 - 导出结果写回 `chapter.json.exports`。
@@ -206,7 +207,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 - Flutter：Settings 页、Library 页、中英切换、动态取色入口
 - 下载页与详情页文案接入中英切换
 - Linux 集成测试：设置页、语言切换、恢复队列、库存、离线阅读
-- CBZ/PDF 导出由 Rust 单测、CLI 与 Android 真机手动验证
+- CBZ/PDF 导出由 Rust 单测、CLI 与 Android 真机手动验证；137 页 PDF 约 2.6s / 32MB
 - 导出完成后：桌面打开目录、Android 分享
 - Android 真机：设置页、动态取色、中英切换、队列恢复、离线阅读
 
@@ -217,7 +218,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 3. 动态取色依赖 `dynamic_color`，Linux 上回落预设色；Android 真机待复验。
 4. 下载队列恢复后按章节重新获取元数据（首个网络请求），不是完全离线恢复。
 5. 下载速度是每任务速度，没有全局速度汇总与速度曲线。
-6. 导出没有细粒度进度条；PDF 会重新编码图片，大章节需要数秒到数十秒。
+6. 导出没有细粒度进度条；PDF 直接嵌入 JPEG，137 页约 2-3 秒，UI 使用等待指示。
 7. 删除任务没有二次确认；Flutter 侧点击即删。
 8. 桌面可打开导出目录；Android 可分享文件，但尚未做 SAF 导出。
 9. 页面下载仍经过页缓存，非流式落盘；大图内存占用待优化。

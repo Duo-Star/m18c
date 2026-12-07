@@ -83,7 +83,7 @@ Android 真机（vivo V2465A / Android 15）已实测：
 - 真机验证：退出阅读器再进入会恢复到上次页码。
 - 下载页单页失败自动重试 2 次（300/600ms），仍失败则任务失败可手动重试。
 - CBZ 导出：`<download_root>/exports/<comic>/<chapter>.cbz`，含 `ComicInfo.xml`。
-- PDF 导出：自写 image-only writer，`pdfinfo` 验证 137 页；合并 PDF 带章节 outline。
+- PDF 导出：自写 image-only writer，JPEG 直接嵌入；137 页 32MB/约 2.6s，合并 PDF 带 outline。
 - 导出跳过：ask/skip/overwrite，元数据写入 `chapter.json.exports`。
 - 阅读路径已改成“Rust 写缓存文件 + Flutter `Image.file`”；`getPage` 仍保留用于调试/测试。
 - 阅读器本地优先：`getChapterForReading` / `getLocalPagePath`，库存章节可离线打开。

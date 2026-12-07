@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -132,6 +133,29 @@ class _LibraryComicCard extends StatelessWidget {
     }
   }
 
+  Future<T> _withBusy<T>(
+    BuildContext context,
+    Future<T> Function() action,
+  ) async {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+    );
+    try {
+      return await action();
+    } finally {
+      if (context.mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+  }
+
   Future<void> _exportChapter(
     BuildContext context,
     LibraryChapterDto chapter,
@@ -140,11 +164,15 @@ class _LibraryComicCard extends StatelessWidget {
     final strings = AppStrings.of(context);
     try {
       final mode = await _skipMode();
-      var report = await exportChapter(
-        comicId: comic.comicId,
-        chapterId: chapter.chapterId,
-        format: format,
-        skipExisting: mode != 'overwrite',
+      if (!context.mounted) return;
+      var report = await _withBusy(
+        context,
+        () => exportChapter(
+          comicId: comic.comicId,
+          chapterId: chapter.chapterId,
+          format: format,
+          skipExisting: mode != 'overwrite',
+        ),
       );
       if (report.skipped && mode == 'ask' && context.mounted) {
         final overwrite = await showDialog<bool>(
@@ -170,11 +198,15 @@ class _LibraryComicCard extends StatelessWidget {
           ),
         );
         if (overwrite != true) return;
-        report = await exportChapter(
-          comicId: comic.comicId,
-          chapterId: chapter.chapterId,
-          format: format,
-          skipExisting: false,
+        if (!context.mounted) return;
+        report = await _withBusy(
+          context,
+          () => exportChapter(
+            comicId: comic.comicId,
+            chapterId: chapter.chapterId,
+            format: format,
+            skipExisting: false,
+          ),
         );
       }
       if (!context.mounted) return;
@@ -222,11 +254,15 @@ class _LibraryComicCard extends StatelessWidget {
     final strings = AppStrings.of(context);
     try {
       final mode = await _skipMode();
-      final result = await exportComic(
-        comicId: comic.comicId,
-        chapterIds: Int64List(0),
-        format: format,
-        skipExisting: mode != 'overwrite',
+      if (!context.mounted) return;
+      final result = await _withBusy(
+        context,
+        () => exportComic(
+          comicId: comic.comicId,
+          chapterIds: Int64List(0),
+          format: format,
+          skipExisting: mode != 'overwrite',
+        ),
       );
       if (!context.mounted) return;
       final exported =

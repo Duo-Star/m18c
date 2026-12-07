@@ -158,10 +158,15 @@ pub fn write_pdf(
 
         let image_offset_placeholder = body.len();
         offsets[image_object] = image_offset_placeholder;
+        let color_space = if page.components == 1 {
+            "/DeviceGray"
+        } else {
+            "/DeviceRGB"
+        };
         body.extend_from_slice(
             format!(
                 "{image_object} 0 obj\n<< /Type /XObject /Subtype /Image \
-                 /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 \
+                 /Width {} /Height {} /ColorSpace {color_space} /BitsPerComponent 8 \
                  /Filter /DCTDecode /Length {} >>\nstream\n",
                 page.width,
                 page.height,
@@ -206,10 +211,24 @@ struct PdfPage {
     jpeg: Vec<u8>,
     width: u32,
     height: u32,
+    components: u8,
 }
 
 fn encode_page(path: &Path) -> Result<PdfPage, JmError> {
     let bytes = std::fs::read(path).map_err(io_error)?;
+    if let Some((width, height, components)) = jpeg_info(&bytes) {
+        // Downloaded pages are already JPEG; embed them without a lossy
+        // re-encode. This is much faster for multi-chapter PDF exports.
+        if components == 1 || components == 3 {
+            return Ok(PdfPage {
+                jpeg: bytes,
+                width,
+                height,
+                components,
+            });
+        }
+    }
+
     let image = image::load_from_memory(&bytes)
         .map_err(|err| JmError::Image(err.to_string()))?
         .to_rgb8();
@@ -230,7 +249,49 @@ fn encode_page(path: &Path) -> Result<PdfPage, JmError> {
         jpeg,
         width,
         height,
+        components: 3,
     })
+}
+
+/// Read JPEG dimensions/components from the SOF marker.
+fn jpeg_info(bytes: &[u8]) -> Option<(u32, u32, u8)> {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return None;
+    }
+    let mut index = 2;
+    while index + 3 < bytes.len() {
+        if bytes[index] != 0xFF {
+            index += 1;
+            continue;
+        }
+        let marker = bytes[index + 1];
+        index += 2;
+        if marker == 0xD8 || marker == 0xD9 || marker == 0x01 {
+            continue;
+        }
+        if index + 1 >= bytes.len() {
+            return None;
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[index], bytes[index + 1]]));
+        if length < 2 || index + length > bytes.len() {
+            return None;
+        }
+        let is_sof = matches!(
+            marker,
+            0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF
+        );
+        if is_sof {
+            if length < 8 {
+                return None;
+            }
+            let height = u32::from(u16::from_be_bytes([bytes[index + 3], bytes[index + 4]]));
+            let width = u32::from(u16::from_be_bytes([bytes[index + 5], bytes[index + 6]]));
+            let components = bytes[index + 7];
+            return Some((width, height, components));
+        }
+        index += length;
+    }
+    None
 }
 
 fn write_object(body: &mut Vec<u8>, offsets: &mut [usize], object: usize, content: String) {

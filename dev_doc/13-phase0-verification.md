@@ -190,10 +190,10 @@ flutter test integration_test/network_test.dart -d linux
 | Android 队列恢复 | ✅ 完成后重启仍显示，Linux 测试覆盖 paused 恢复 |
 | Android 离线阅读 | ✅ 关闭 Wi‑Fi/数据后从库存打开 137 页章节 |
 | CBZ 导出 | ✅ CLI 导出 32MB CBZ，ComicInfo.xml 正确 |
-| PDF 导出 | ✅ CLI 导出 45MB PDF，pdfinfo 137 页，可渲染首屏 |
+| PDF 导出 | ✅ 直接嵌入 JPEG；137 页 32MB，约 2.6s，pdfinfo/渲染通过；Android 真机通过 |
 | 导出跳过 | ✅ skip 不覆盖，overwrite 覆盖 |
 | 下载速度/退避/间隔 | ✅ 设置项与事件字段接通；Rust 单测覆盖配置 |
-| Android 分享 | ◐ share_plus 接入，待真机分享面板验收 |
+| Android 分享 | ✅ PDF 导出后分享面板正常弹出并显示文件 |
 | CLI `login` | ✅ 一次成功（账号信息仅本地） |
 | `cargo apk build --lib` | ✅ 产出 `target/debug/apk/m18c.apk` |
 
