@@ -230,6 +230,8 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 ## 9. 最近提交
 
 ```text
+dfdea34 feat: export CBZ from library and retry failed page downloads
+255cf2b docs: record settings and library handoff
 80d57ff feat: add settings, persistent download queue and local library
 f1ec95c docs: record download engine handoff
 82c3488 feat: add download queue engine and Flutter downloads page
