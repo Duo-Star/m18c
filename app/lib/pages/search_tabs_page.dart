@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
+import 'package:m18c/pages/home_view.dart';
 import 'package:m18c/pages/search_page.dart';
 import 'package:m18c/pages/weekly_view.dart';
+import 'package:m18c/settings/settings_controller.dart';
 
 class SearchTabsPage extends StatefulWidget {
-  const SearchTabsPage({super.key});
+  const SearchTabsPage({super.key, required this.controller});
+
+  final SettingsController controller;
 
   @override
   State<SearchTabsPage> createState() => _SearchTabsPageState();
@@ -26,11 +30,16 @@ class _SearchTabsPageState extends State<SearchTabsPage> {
               segments: [
                 ButtonSegment(
                   value: 0,
+                  label: Text(strings.t('Home', '推荐')),
+                  icon: const Icon(Icons.explore_outlined),
+                ),
+                ButtonSegment(
+                  value: 1,
                   label: Text(strings.t('Search', '搜索')),
                   icon: const Icon(Icons.search),
                 ),
                 ButtonSegment(
-                  value: 1,
+                  value: 2,
                   label: Text(strings.t('Weekly', '每周')),
                   icon: const Icon(Icons.calendar_month_outlined),
                 ),
@@ -44,7 +53,15 @@ class _SearchTabsPageState extends State<SearchTabsPage> {
         Expanded(
           child: IndexedStack(
             index: _index,
-            children: const [SearchPage(), WeeklyView()],
+            children: [
+              HomeView(
+                controller: widget.controller,
+                onSearchTap: () => setState(() => _index = 1),
+                onWeeklyTap: () => setState(() => _index = 2),
+              ),
+              SearchPage(controller: widget.controller),
+              WeeklyView(controller: widget.controller),
+            ],
           ),
         ),
       ],

@@ -49,8 +49,7 @@ class _AppShellState extends State<AppShell> {
   void _syncDownloadService() {
     unawaited(
       DownloadService.configure(
-        enabled:
-            widget.settingsController.settings.download.backgroundService,
+        enabled: widget.settingsController.settings.download.backgroundService,
       ),
     );
     unawaited(DownloadService.sync(DownloadMonitor.instance.jobs));
@@ -94,9 +93,9 @@ class _AppShellState extends State<AppShell> {
     final strings = AppStrings.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final pages = <Widget>[
-      const SearchTabsPage(),
-      const FavoritesPage(),
-      const LibraryPage(),
+      SearchTabsPage(controller: widget.settingsController),
+      FavoritesPage(controller: widget.settingsController),
+      LibraryPage(controller: widget.settingsController),
       const DownloadsPage(),
       SettingsPage(controller: widget.settingsController),
     ];
@@ -112,7 +111,9 @@ class _AppShellState extends State<AppShell> {
                 : strings.t('Switch to dark', '切换到夜间'),
             onPressed: widget.onToggleTheme,
             icon: Icon(
-              widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              widget.isDark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
             ),
           ),
           const SizedBox(width: 4),

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/main.dart' as app;
+import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -30,9 +31,8 @@ void main() {
         'AREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/'
         '2gAIAQEAAD8AVL//2Q==';
     for (var index = 1; index <= 3; index++) {
-      await File(
-        '${chapterDir.path}/${index.toString().padLeft(4, '0')}.jpg',
-      ).writeAsBytes(base64Decode(jpeg));
+      await File('${chapterDir.path}/${index.toString().padLeft(4, '0')}.jpg')
+          .writeAsBytes(base64Decode(jpeg));
     }
 
     await File('${comicDir.path}/comic.json').writeAsString(
@@ -95,6 +95,9 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
     await tester.tap(find.text('Fixture Chapter').last);
     await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(find.byType(ComicDetailPage), findsOneWidget);
+    await tester.tap(find.text('Fixture Chapter').last);
+    await tester.pumpAndSettle(const Duration(seconds: 2));
 
     expect(find.byType(ChapterReaderPage), findsOneWidget);
     expect(find.byType(ScrollablePositionedList), findsOneWidget);
@@ -139,6 +142,8 @@ void main() {
     expect(persisted, contains('mode = "paged"'));
 
     Navigator.of(tester.element(find.byType(ChapterReaderPage))).pop();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    Navigator.of(tester.element(find.byType(ComicDetailPage))).pop();
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
     await tester.tap(find.text('阅读历史'));

@@ -90,6 +90,15 @@ pub struct WeeklyTypeDto {
     pub title: String,
 }
 
+/// One home recommendation shelf.
+#[derive(Debug, Clone)]
+pub struct PromoteSectionDto {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub comics: Vec<SearchComicDto>,
+}
+
 /// Weekly info from the public `/week` endpoint.
 #[derive(Debug, Clone)]
 pub struct WeeklyInfoDto {
@@ -228,6 +237,17 @@ pub struct ReaderSettingsDto {
     pub keep_screen_on: bool,
 }
 
+/// Per-surface comic list layout preferences.
+#[derive(Debug, Clone, Copy)]
+pub struct LayoutSettingsDto {
+    pub home: u32,
+    pub search: u32,
+    pub favorites: u32,
+    pub weekly: u32,
+    pub library: u32,
+    pub related: u32,
+}
+
 /// Full settings document.
 #[derive(Debug, Clone)]
 pub struct SettingsDto {
@@ -237,6 +257,7 @@ pub struct SettingsDto {
     pub cache: CacheSettingsDto,
     pub export: ExportSettingsDto,
     pub reader: ReaderSettingsDto,
+    pub layout: LayoutSettingsDto,
 }
 
 /// Page cache usage.
@@ -347,6 +368,14 @@ impl From<&m18c_infra::settings::Settings> for SettingsDto {
                 double_tap_zoom: settings.reader.double_tap_zoom,
                 keep_screen_on: settings.reader.keep_screen_on,
             },
+            layout: LayoutSettingsDto {
+                home: settings.layout.home,
+                search: settings.layout.search,
+                favorites: settings.layout.favorites,
+                weekly: settings.layout.weekly,
+                library: settings.layout.library,
+                related: settings.layout.related,
+            },
         }
     }
 }
@@ -390,6 +419,14 @@ fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
             tap_zones: dto.reader.tap_zones,
             double_tap_zoom: dto.reader.double_tap_zoom,
             keep_screen_on: dto.reader.keep_screen_on,
+        },
+        layout: m18c_infra::settings::LayoutSettings {
+            home: dto.layout.home,
+            search: dto.layout.search,
+            favorites: dto.layout.favorites,
+            weekly: dto.layout.weekly,
+            library: dto.layout.library,
+            related: dto.layout.related,
         },
     }
 }
@@ -579,6 +616,29 @@ pub fn weekly_list(category_id: String, kind: String) -> anyhow::Result<WeeklyLi
     })
 }
 
+/// Public home recommendation shelves.
+pub fn promote_home() -> anyhow::Result<Vec<PromoteSectionDto>> {
+    Ok(client()?
+        .promote_home()?
+        .into_iter()
+        .map(|section| PromoteSectionDto {
+            id: section.id,
+            title: section.title,
+            kind: section.kind,
+            comics: section.comics.into_iter().map(search_comic_dto).collect(),
+        })
+        .collect())
+}
+
+/// Public latest album list.
+pub fn latest_comics() -> anyhow::Result<Vec<SearchComicDto>> {
+    Ok(client()?
+        .latest_comics()?
+        .into_iter()
+        .map(search_comic_dto)
+        .collect())
+}
+
 /// Enqueue every downloaded-missing chapter from the account favorites.
 ///
 /// This intentionally skips favorites on later pages until page 1 is known to
@@ -638,6 +698,15 @@ pub fn get_comic(id: i64) -> anyhow::Result<ComicDetailDto> {
         related: comic.related.into_iter().map(search_comic_dto).collect(),
         is_favorite: comic.is_favorite,
     })
+}
+
+/// Related albums, with a same-author fallback when the album has none.
+pub fn get_related_comics(comic_id: i64) -> anyhow::Result<Vec<SearchComicDto>> {
+    Ok(client()?
+        .related_comics(comic_id)?
+        .into_iter()
+        .map(search_comic_dto)
+        .collect())
 }
 
 fn search_comic_dto(comic: m18c_domain::SearchComic) -> SearchComicDto {

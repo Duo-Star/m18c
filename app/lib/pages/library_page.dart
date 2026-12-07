@@ -4,13 +4,19 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
+import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
+import 'package:m18c/settings/layout_settings.dart';
+import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/selection_bar.dart';
+import 'package:m18c/widgets/settings_widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key});
+  const LibraryPage({super.key, required this.controller});
+
+  final SettingsController controller;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -61,6 +67,11 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final theme = Theme.of(context);
+    final columns = columnsFor(
+      widget.controller,
+      ComicSurface.library,
+      context,
+    );
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -106,6 +117,14 @@ class _LibraryPageState extends State<LibraryPage> {
                   onPressed: _clearHistory,
                   icon: const Icon(Icons.delete_sweep_outlined),
                 ),
+              ColumnPickerButton(
+                value: layoutValue(
+                  widget.controller.settings.layout,
+                  ComicSurface.library,
+                ),
+                onChanged: (value) =>
+                    setColumns(widget.controller, ComicSurface.library, value),
+              ),
               IconButton(
                 tooltip: strings.t('Refresh', '刷新'),
                 onPressed: _load,
@@ -183,7 +202,7 @@ class _LibraryPageState extends State<LibraryPage> {
           else if (_tab == 0)
             if (_comics.isEmpty)
               _EmptyLibrary(strings: strings)
-            else
+            else if (columns == 1)
               for (final comic in _comics) ...[
                 _LibraryComicCard(
                   comic: comic,
@@ -195,12 +214,210 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
                 const SizedBox(height: 12),
               ]
+            else
+              _LibraryGrid(
+                comics: _comics,
+                columns: columns,
+                onTap: _openComicDetail,
+                onMore: (comic) => _showComicMenu(context, comic),
+              )
           else
             _buildHistory(strings, theme),
           const SizedBox(height: 24),
         ],
       ),
     );
+  }
+
+  void _openComicDetail(LibraryComicDto comic) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ComicDetailPage(
+          comicId: comic.comicId.toInt(),
+          initialName: comic.name,
+          initialCoverUrl: comic.coverUrl,
+          localComic: comic,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showComicMenu(
+    BuildContext context,
+    LibraryComicDto comic,
+  ) async {
+    final strings = AppStrings.of(context);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                comic.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                strings.t(
+                  '${comic.chapters.length} chapter(s) · ${_formatBytes(comic.bytes)}',
+                  '${comic.chapters.length} 章 · ${_formatBytes(comic.bytes)}',
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.open_in_new),
+              title: Text(strings.t('Open details', '查看详情')),
+              onTap: () => Navigator.of(sheetContext).pop('detail'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.archive_outlined),
+              title: Text(strings.t('Export all CBZ', '全部导出 CBZ')),
+              onTap: () => Navigator.of(sheetContext).pop('cbz'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined),
+              title: Text(strings.t('Export all PDF', '全部导出 PDF')),
+              onTap: () => Navigator.of(sheetContext).pop('pdf'),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(
+                strings.t('Delete local files', '删除本地文件'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              onTap: () => Navigator.of(sheetContext).pop('delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'detail':
+        _openComicDetail(comic);
+      case 'cbz':
+        await _exportWholeComic(comic, 'cbz');
+      case 'pdf':
+        await _exportWholeComic(comic, 'pdf');
+      case 'delete':
+        await _deleteComic(comic);
+    }
+  }
+
+  Future<void> _exportWholeComic(LibraryComicDto comic, String format) async {
+    final strings = AppStrings.of(context);
+    try {
+      final mode = await _skipMode();
+      if (!mounted) return;
+      final result = await _withBusy(
+        context,
+        () => exportComic(
+          comicId: comic.comicId,
+          chapterIds: Int64List(0),
+          format: format,
+          skipExisting: mode != 'overwrite',
+        ),
+      );
+      if (!mounted) return;
+      final exported = result.reports.where((report) => !report.skipped).length;
+      final skipped = result.reports.length - exported;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t(
+              'Exported $exported, skipped $skipped.',
+              '已导出 $exported 个，跳过 $skipped 个。',
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.t('Export failed: $error', '导出失败：$error')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteComic(LibraryComicDto comic) async {
+    final strings = AppStrings.of(context);
+    var deleteExports = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(strings.t('Delete local files?', '删除本地文件？')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                strings.t(
+                  'The downloaded chapters for this comic will be removed.',
+                  '这部漫画的已下载章节将被删除。',
+                ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.t('Also delete exports', '同时删除导出文件')),
+                value: deleteExports,
+                onChanged: (value) =>
+                    setDialogState(() => deleteExports = value ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(strings.t('Cancel', '取消')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(strings.t('Delete', '删除')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final report = await _withBusy(
+        context,
+        () => deleteLibraryComics(
+          comicIds: Int64List.fromList([comic.comicId.toInt()]),
+          deleteExports: deleteExports,
+        ),
+      );
+      if (!mounted) return;
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t(
+              'Deleted ${report.chapters} chapter(s) · ${_formatBytes(report.bytes)}.',
+              '已删除 ${report.chapters} 个章节 · ${_formatBytes(report.bytes)}。',
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.t('Delete failed: $error', '删除失败：$error')),
+        ),
+      );
+    }
   }
 
   LibraryComicDto? _findComic(int comicId) {
@@ -829,12 +1046,11 @@ class _LibraryComicCard extends StatelessWidget {
                 }
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => ChapterReaderPage(
-                      chapterId: chapter.chapterId,
-                      comicId: comic.comicId,
-                      chapterTitle: chapter.title,
-                      comicName: comic.name,
-                      comicCoverUrl: comic.coverUrl,
+                    builder: (_) => ComicDetailPage(
+                      comicId: comic.comicId.toInt(),
+                      initialName: comic.name,
+                      initialCoverUrl: comic.coverUrl,
+                      localComic: comic,
                     ),
                   ),
                 );
@@ -842,6 +1058,105 @@ class _LibraryComicCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _LibraryGrid extends StatelessWidget {
+  const _LibraryGrid({
+    required this.comics,
+    required this.columns,
+    required this.onTap,
+    required this.onMore,
+  });
+
+  final List<LibraryComicDto> comics;
+  final int columns;
+  final ValueChanged<LibraryComicDto> onTap;
+  final ValueChanged<LibraryComicDto> onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.62,
+      ),
+      itemCount: comics.length,
+      itemBuilder: (context, index) {
+        final comic = comics[index];
+        final completed = comic.chapters
+            .where((chapter) => chapter.completed)
+            .length;
+        final scheme = Theme.of(context).colorScheme;
+        return Card(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onTap(comic),
+            onLongPress: () => onMore(comic),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: comic.coverUrl.isEmpty
+                        ? ColoredBox(
+                            color: scheme.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.menu_book_outlined,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          )
+                        : Image.network(
+                            comic.coverUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stack) => ColoredBox(
+                              color: scheme.surfaceContainerHighest,
+                              child: Icon(
+                                Icons.menu_book_outlined,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        comic.name.isEmpty
+                            ? 'Comic ${comic.comicId}'
+                            : comic.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        AppStrings.of(context).t(
+                          '$completed/${comic.chapters.length} · ${_formatBytes(comic.bytes)}',
+                          '$completed/${comic.chapters.length} 章 · ${_formatBytes(comic.bytes)}',
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

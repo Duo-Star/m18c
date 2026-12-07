@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/settings/settings_copy.dart';
+import 'package:m18c/settings/settings_scope.dart';
 import 'package:m18c/shell/app_shell.dart';
 
 class M18cApp extends StatelessWidget {
@@ -48,20 +49,23 @@ class M18cApp extends StatelessWidget {
                 builder: (context) {
                   final isDark =
                       Theme.of(context).brightness == Brightness.dark;
-                  return AppShell(
-                    settingsController: controller,
-                    isDark: isDark,
-                    onToggleTheme: () {
-                      final nextMode = isDark ? 'light' : 'dark';
-                      controller.applyLocal(
-                        controller.settings.copyWith(
-                          ui: controller.settings.ui.copyWith(
-                            themeMode: nextMode,
+                  return SettingsScope(
+                    controller: controller,
+                    child: AppShell(
+                      settingsController: controller,
+                      isDark: isDark,
+                      onToggleTheme: () {
+                        final nextMode = isDark ? 'light' : 'dark';
+                        controller.applyLocal(
+                          controller.settings.copyWith(
+                            ui: controller.settings.ui.copyWith(
+                              themeMode: nextMode,
+                            ),
                           ),
-                        ),
-                      );
-                      controller.save().catchError((Object _) {});
-                    },
+                        );
+                        controller.save().catchError((Object _) {});
+                      },
+                    ),
                   );
                 },
               ),

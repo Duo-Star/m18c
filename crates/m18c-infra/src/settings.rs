@@ -31,6 +31,7 @@ pub struct Settings {
     pub cache: CacheSettings,
     pub export: ExportSettings,
     pub reader: ReaderSettings,
+    pub layout: LayoutSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +103,31 @@ pub struct ReaderSettings {
     pub keep_screen_on: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LayoutSettings {
+    /// 0 means automatic (phone 2, desktop 4).
+    pub home: u32,
+    pub search: u32,
+    pub favorites: u32,
+    pub weekly: u32,
+    pub library: u32,
+    pub related: u32,
+}
+
+impl Default for LayoutSettings {
+    fn default() -> Self {
+        Self {
+            home: 0,
+            search: 0,
+            favorites: 0,
+            weekly: 0,
+            library: 1,
+            related: 0,
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -112,6 +138,7 @@ impl Default for Settings {
             cache: CacheSettings::default(),
             export: ExportSettings::default(),
             reader: ReaderSettings::default(),
+            layout: LayoutSettings::default(),
         }
     }
 }
@@ -212,6 +239,17 @@ impl Settings {
             &["black", "dark", "white"],
             "black",
         );
+
+        for value in [
+            &mut self.layout.home,
+            &mut self.layout.search,
+            &mut self.layout.favorites,
+            &mut self.layout.weekly,
+            &mut self.layout.library,
+            &mut self.layout.related,
+        ] {
+            *value = (*value).min(6);
+        }
     }
 
     /// Configured download root, or the default under the data directory.
@@ -388,6 +426,9 @@ mod tests {
         assert!(settings.reader.tap_zones);
         assert!(settings.reader.double_tap_zoom);
         assert!(settings.reader.keep_screen_on);
+        assert_eq!(settings.layout.home, 0);
+        assert_eq!(settings.layout.favorites, 0);
+        assert_eq!(settings.layout.library, 1);
     }
 
     #[test]
@@ -407,6 +448,7 @@ mod tests {
         settings.reader.mode = "diagonal".to_owned();
         settings.reader.direction = "ttb".to_owned();
         settings.reader.background = "purple".to_owned();
+        settings.layout.home = 99;
         settings.normalize();
 
         assert_eq!(settings.ui.theme_mode, "system");
@@ -423,6 +465,7 @@ mod tests {
         assert_eq!(settings.reader.mode, "auto");
         assert_eq!(settings.reader.direction, "ltr");
         assert_eq!(settings.reader.background, "black");
+        assert_eq!(settings.layout.home, 6);
     }
 
     #[test]
@@ -438,6 +481,7 @@ mod tests {
         settings.reader.direction = "rtl".to_owned();
         settings.reader.background = "dark".to_owned();
         settings.reader.tap_zones = false;
+        settings.layout.favorites = 3;
         settings.save_to(&path).unwrap();
 
         let loaded = Settings::load_from(&path).unwrap();

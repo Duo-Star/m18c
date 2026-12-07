@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/main.dart' as app;
+import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -113,12 +114,18 @@ void main() {
     expect(find.text('网络'), findsOneWidget);
     expect(find.text('下载'), findsWidgets);
 
+    await tester.tap(find.text('外观').first);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('语言'), findsOneWidget);
+
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle(const Duration(seconds: 1));
-    expect(find.text('Settings'), findsWidgets);
     expect(find.text('Appearance'), findsOneWidget);
 
     await tester.tap(find.text('中文'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('外观'), findsWidgets);
+    Navigator.of(tester.element(find.text('语言'))).pop();
     await tester.pumpAndSettle(const Duration(seconds: 1));
     expect(find.text('设置'), findsWidgets);
 
@@ -135,10 +142,17 @@ void main() {
     await tester.tap(find.text('Fixture Chapter').last);
     await tester.pumpAndSettle(const Duration(seconds: 2));
 
+    expect(find.byType(ComicDetailPage), findsOneWidget);
+    expect(find.text('本地详情'), findsOneWidget);
+    await tester.tap(find.text('Fixture Chapter').last);
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+
     expect(find.byType(ChapterReaderPage), findsOneWidget);
     expect(find.text('加载章节失败'), findsNothing);
 
     Navigator.of(tester.element(find.byType(ChapterReaderPage))).pop();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    Navigator.of(tester.element(find.byType(ComicDetailPage))).pop();
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
     await tester.longPress(find.text('Fixture Chapter').last);

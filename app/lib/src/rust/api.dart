@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `delete_report_dto`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -76,6 +76,14 @@ Future<WeeklyListDto> weeklyList({
 }) =>
     RustLib.instance.api.crateApiWeeklyList(categoryId: categoryId, kind: kind);
 
+/// Public home recommendation shelves.
+Future<List<PromoteSectionDto>> promoteHome() =>
+    RustLib.instance.api.crateApiPromoteHome();
+
+/// Public latest album list.
+Future<List<SearchComicDto>> latestComics() =>
+    RustLib.instance.api.crateApiLatestComics();
+
 /// Enqueue every downloaded-missing chapter from the account favorites.
 ///
 /// This intentionally skips favorites on later pages until page 1 is known to
@@ -87,6 +95,11 @@ Future<int> downloadAllFavorites({required PlatformInt64 folderId}) =>
 /// Fetch comic detail including the chapter list.
 Future<ComicDetailDto> getComic({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiGetComic(id: id);
+
+/// Related albums, with a same-author fallback when the album has none.
+Future<List<SearchComicDto>> getRelatedComics({
+  required PlatformInt64 comicId,
+}) => RustLib.instance.api.crateApiGetRelatedComics(comicId: comicId);
 
 /// Initialize Rust storage roots. Call once after `RustLib.init()`.
 Future<void> initStorage({required String dataDir, required String cacheDir}) =>
@@ -813,6 +826,46 @@ class FavoritePageDto {
           folders == other.folders;
 }
 
+/// Per-surface comic list layout preferences.
+class LayoutSettingsDto {
+  final int home;
+  final int search;
+  final int favorites;
+  final int weekly;
+  final int library_;
+  final int related;
+
+  const LayoutSettingsDto({
+    required this.home,
+    required this.search,
+    required this.favorites,
+    required this.weekly,
+    required this.library_,
+    required this.related,
+  });
+
+  @override
+  int get hashCode =>
+      home.hashCode ^
+      search.hashCode ^
+      favorites.hashCode ^
+      weekly.hashCode ^
+      library_.hashCode ^
+      related.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LayoutSettingsDto &&
+          runtimeType == other.runtimeType &&
+          home == other.home &&
+          search == other.search &&
+          favorites == other.favorites &&
+          weekly == other.weekly &&
+          library_ == other.library_ &&
+          related == other.related;
+}
+
 /// One downloaded chapter in the local library.
 class LibraryChapterDto {
   final PlatformInt64 chapterId;
@@ -962,6 +1015,35 @@ class PageImageDto {
           runtimeType == other.runtimeType &&
           bytes == other.bytes &&
           mime == other.mime;
+}
+
+/// One home recommendation shelf.
+class PromoteSectionDto {
+  final String id;
+  final String title;
+  final String kind;
+  final List<SearchComicDto> comics;
+
+  const PromoteSectionDto({
+    required this.id,
+    required this.title,
+    required this.kind,
+    required this.comics,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ title.hashCode ^ kind.hashCode ^ comics.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PromoteSectionDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          kind == other.kind &&
+          comics == other.comics;
 }
 
 /// Chapter metadata for the reader.
@@ -1169,6 +1251,7 @@ class SettingsDto {
   final CacheSettingsDto cache;
   final ExportSettingsDto export_;
   final ReaderSettingsDto reader;
+  final LayoutSettingsDto layout;
 
   const SettingsDto({
     required this.ui,
@@ -1177,6 +1260,7 @@ class SettingsDto {
     required this.cache,
     required this.export_,
     required this.reader,
+    required this.layout,
   });
 
   @override
@@ -1186,7 +1270,8 @@ class SettingsDto {
       download.hashCode ^
       cache.hashCode ^
       export_.hashCode ^
-      reader.hashCode;
+      reader.hashCode ^
+      layout.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1198,7 +1283,8 @@ class SettingsDto {
           download == other.download &&
           cache == other.cache &&
           export_ == other.export_ &&
-          reader == other.reader;
+          reader == other.reader &&
+          layout == other.layout;
 }
 
 /// UI settings shared with Flutter.

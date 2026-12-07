@@ -2,10 +2,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:m18c/download/download_service.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
+import 'package:m18c/settings/layout_settings.dart';
+import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/comic_list.dart';
+import 'package:m18c/widgets/settings_widgets.dart';
 
 class FavoritesPage extends StatefulWidget {
-  const FavoritesPage({super.key});
+  const FavoritesPage({super.key, required this.controller});
+
+  final SettingsController controller;
 
   @override
   State<FavoritesPage> createState() => _FavoritesPageState();
@@ -60,10 +66,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
     final username = _username.text.trim();
     final password = _password.text;
     if (username.isEmpty || password.isEmpty) {
-      setState(() => _error = AppStrings.of(context).t(
-            'Enter username and password.',
-            '请输入用户名和密码。',
-          ));
+      setState(
+        () =>
+            _error = AppStrings.of(context)
+                .t('Enter username and password.', '请输入用户名和密码。'),
+      );
       return;
     }
     setState(() {
@@ -126,10 +133,31 @@ class _FavoritesPageState extends State<FavoritesPage> {
       await _loadFavorites();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
     }
+  }
+
+  Future<void> _confirmRemoveFavorite(SearchComicDto comic) async {
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.t('Remove favorite?', '取消收藏？')),
+        content: Text(comic.name),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.t('Cancel', '取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.t('Remove', '取消收藏')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await _removeFavorite(comic);
   }
 
   Future<void> _downloadAll() async {
@@ -167,18 +195,14 @@ class _FavoritesPageState extends State<FavoritesPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            strings.t(
-              'Queued $queued chapter(s).',
-              '已加入 $queued 个章节下载。',
-            ),
+            strings.t('Queued $queued chapter(s).', '已加入 $queued 个章节下载。'),
           ),
         ),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -311,10 +335,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _user!.username,
-                      style: theme.textTheme.titleMedium,
-                    ),
+                    Text(_user!.username, style: theme.textTheme.titleMedium),
                     Text(
                       strings.t('Account favorites', '账号收藏'),
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -322,6 +343,17 @@ class _FavoritesPageState extends State<FavoritesPage> {
                       ),
                     ),
                   ],
+                ),
+              ),
+              ColumnPickerButton(
+                value: layoutValue(
+                  widget.controller.settings.layout,
+                  ComicSurface.favorites,
+                ),
+                onChanged: (value) => setColumns(
+                  widget.controller,
+                  ComicSurface.favorites,
+                  value,
                 ),
               ),
               IconButton(
@@ -354,7 +386,8 @@ class _FavoritesPageState extends State<FavoritesPage> {
                       value: 0,
                       child: Text(strings.t('All folders', '全部文件夹')),
                     ),
-                    for (final folder in _page?.folders ?? const <FavoriteFolderDto>[])
+                    for (final folder
+                        in _page?.folders ?? const <FavoriteFolderDto>[])
                       DropdownMenuItem(
                         value: folder.id.toInt(),
                         child: Text(
@@ -426,48 +459,16 @@ class _FavoritesPageState extends State<FavoritesPage> {
               ),
             )
           else
-            for (final comic in comics) ...[
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: SizedBox(
-                      width: 44,
-                      height: 58,
-                      child: Image.network(
-                        comic.coverUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stack) => ColoredBox(
-                          color: scheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.menu_book_outlined,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  title: Text(
-                    comic.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    comic.author,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: IconButton(
-                    tooltip: strings.t('Remove favorite', '取消收藏'),
-                    onPressed: () => _removeFavorite(comic),
-                    icon: const Icon(Icons.favorite),
-                  ),
-                  onTap: () => _openComic(comic),
-                ),
+            ComicList(
+              comics: comics,
+              columns: columnsFor(
+                widget.controller,
+                ComicSurface.favorites,
+                context,
               ),
-              const SizedBox(height: 8),
-            ],
+              onTap: _openComic,
+              onLongPress: _confirmRemoveFavorite,
+            ),
           if (pages > 1)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,

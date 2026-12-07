@@ -58,9 +58,8 @@ extension ExportSettingsCopy on ExportSettingsDto {
 }
 
 extension CacheSettingsCopy on CacheSettingsDto {
-  CacheSettingsDto copyWith({int? pageCacheMaxMb}) => CacheSettingsDto(
-    pageCacheMaxMb: pageCacheMaxMb ?? this.pageCacheMaxMb,
-  );
+  CacheSettingsDto copyWith({int? pageCacheMaxMb}) =>
+      CacheSettingsDto(pageCacheMaxMb: pageCacheMaxMb ?? this.pageCacheMaxMb);
 }
 
 extension ReaderSettingsCopy on ReaderSettingsDto {
@@ -81,6 +80,24 @@ extension ReaderSettingsCopy on ReaderSettingsDto {
   );
 }
 
+extension LayoutSettingsCopy on LayoutSettingsDto {
+  LayoutSettingsDto copyWith({
+    int? home,
+    int? search,
+    int? favorites,
+    int? weekly,
+    int? library,
+    int? related,
+  }) => LayoutSettingsDto(
+    home: home ?? this.home,
+    search: search ?? this.search,
+    favorites: favorites ?? this.favorites,
+    weekly: weekly ?? this.weekly,
+    library_: library ?? library_,
+    related: related ?? this.related,
+  );
+}
+
 extension SettingsCopy on SettingsDto {
   SettingsDto copyWith({
     UiSettingsDto? ui,
@@ -89,6 +106,7 @@ extension SettingsCopy on SettingsDto {
     CacheSettingsDto? cache,
     ExportSettingsDto? exportSettings,
     ReaderSettingsDto? reader,
+    LayoutSettingsDto? layout,
   }) => SettingsDto(
     ui: ui ?? this.ui,
     network: network ?? this.network,
@@ -96,5 +114,6 @@ extension SettingsCopy on SettingsDto {
     cache: cache ?? this.cache,
     export_: exportSettings ?? export_,
     reader: reader ?? this.reader,
+    layout: layout ?? this.layout,
   );
 }

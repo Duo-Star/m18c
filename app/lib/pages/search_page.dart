@@ -3,10 +3,16 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
+import 'package:m18c/settings/layout_settings.dart';
+import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/comic_list.dart';
+import 'package:m18c/widgets/settings_widgets.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, required this.controller});
+
+  final SettingsController controller;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -75,10 +81,9 @@ class _SearchPageState extends State<SearchPage> {
     final keyword = _controller.text.trim();
     if (keyword.isEmpty) {
       setState(
-        () => _error = AppStrings.of(context).t(
-          'Enter a keyword or a JM id.',
-          '请输入关键词或 JM 号。',
-        ),
+        () =>
+            _error = AppStrings.of(context)
+                .t('Enter a keyword or a JM id.', '请输入关键词或 JM 号。'),
       );
       return;
     }
@@ -221,7 +226,10 @@ class _SearchPageState extends State<SearchPage> {
           Card(
             color: scheme.errorContainer,
             child: ListTile(
-              leading: Icon(Icons.error_outline, color: scheme.onErrorContainer),
+              leading: Icon(
+                Icons.error_outline,
+                color: scheme.onErrorContainer,
+              ),
               title: Text(
                 strings.t('Search failed', '搜索失败'),
                 style: TextStyle(color: scheme.onErrorContainer),
@@ -243,38 +251,54 @@ class _SearchPageState extends State<SearchPage> {
             title: strings.t('Find something to read', '找点想看的'),
             description: strings.t(
               'Search by keyword or JM id. Results open the reader without '
-              'downloading the chapter first.',
+                  'downloading the chapter first.',
               '按关键词或 JM 号搜索，结果可直接进入阅读，无需先下载章节。',
             ),
           ),
         if (_page != null) ...[
-          Text(
-            strings.t(
-              '${_page!.comics.length} results · page $_currentPage/$_totalPages',
-              '${_page!.comics.length} 个结果 · 第 $_currentPage/$_totalPages 页',
-            ),
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  strings.t(
+                    '${_page!.comics.length} results · page $_currentPage/$_totalPages',
+                    '${_page!.comics.length} 个结果 · 第 $_currentPage/$_totalPages 页',
+                  ),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              ColumnPickerButton(
+                value: layoutValue(
+                  widget.controller.settings.layout,
+                  ComicSurface.search,
+                ),
+                onChanged: (value) =>
+                    setColumns(widget.controller, ComicSurface.search, value),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
-          for (final comic in _page!.comics) ...[
-            _ComicCard(
-              comic: comic,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ComicDetailPage(
-                      comicId: comic.id.toInt(),
-                      initialName: comic.name,
-                      initialCoverUrl: comic.coverUrl,
-                    ),
-                  ),
-                );
-              },
+          ComicList(
+            comics: _page!.comics,
+            columns: columnsFor(
+              widget.controller,
+              ComicSurface.search,
+              context,
             ),
-            const SizedBox(height: 8),
-          ],
+            onTap: (comic) {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ComicDetailPage(
+                    comicId: comic.id.toInt(),
+                    initialName: comic.name,
+                    initialCoverUrl: comic.coverUrl,
+                  ),
+                ),
+              );
+            },
+          ),
           if (_totalPages > 1)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -307,83 +331,6 @@ class _SearchPageState extends State<SearchPage> {
   }
 }
 
-class _ComicCard extends StatelessWidget {
-  const _ComicCard({required this.comic, required this.onTap});
-
-  final SearchComicDto comic;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 64,
-                  height: 88,
-                  child: Image.network(
-                    comic.coverUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stack) => ColoredBox(
-                      color: scheme.surfaceContainerHighest,
-                      child: Icon(
-                        Icons.image_not_supported_outlined,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      comic.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      comic.author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      [comic.category, comic.categorySub]
-                          .where((value) => value.isNotEmpty)
-                          .join(' · '),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
     required this.icon,
@@ -409,9 +356,8 @@ class _EmptyState extends StatelessWidget {
           Text(
             description,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),

@@ -162,6 +162,15 @@ pub struct WeeklyPage {
     pub comics: Vec<SearchComic>,
 }
 
+/// One home recommendation shelf from `/promote`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromoteSection {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub comics: Vec<SearchComic>,
+}
+
 #[derive(Debug, Deserialize)]
 struct JmResp {
     code: i64,
@@ -211,10 +220,18 @@ struct ComicRespData {
     tags: Vec<String>,
     description: String,
     series: Vec<SeriesItem>,
-    #[serde(default)]
-    related_list: Vec<SearchItem>,
-    #[serde(default)]
+    #[serde(default, rename = "related_list")]
+    related_list: Vec<RelatedItem>,
+    #[serde(default, rename = "is_favorite")]
     is_favorite: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct RelatedItem {
+    id: String,
+    name: String,
+    #[serde(default)]
+    author: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -280,6 +297,18 @@ struct WeeklyListResp {
     total: i64,
     #[serde(default)]
     list: Vec<SearchItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PromoteSectionResp {
+    #[serde(deserialize_with = "string_or_i64")]
+    id: i64,
+    #[serde(default)]
+    title: String,
+    #[serde(default, rename = "type")]
+    kind: String,
+    #[serde(default)]
+    content: Vec<serde_json::Value>,
 }
 
 fn string_or_i64<'de, D>(deserializer: D) -> Result<i64, D::Error>
@@ -485,6 +514,26 @@ impl JmClient {
         self.runtime.block_on(self.get_comic_async(id))
     }
 
+    /// Related albums, falling back to a same-author search when the album
+    /// response has no related list.
+    pub fn related_comics(&self, id: i64) -> Result<Vec<SearchComic>, JmError> {
+        let detail = self.get_comic(id)?;
+        if !detail.related.is_empty() {
+            return Ok(detail.related);
+        }
+        let Some(author) = detail.author.first().filter(|author| !author.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let page = self.search(author, 1, SearchSort::Views)?;
+        let mut comics: Vec<_> = page
+            .comics
+            .into_iter()
+            .filter(|comic| comic.id != detail.id)
+            .collect();
+        comics.truncate(12);
+        Ok(comics)
+    }
+
     async fn search_async(
         &self,
         keyword: &str,
@@ -675,6 +724,90 @@ impl JmClient {
     pub fn weekly_list(&self, category_id: &str, kind: &str) -> Result<WeeklyPage, JmError> {
         self.runtime
             .block_on(self.weekly_list_async(category_id, kind))
+    }
+
+    /// Home recommendation shelves, public.
+    pub fn promote_home(&self) -> Result<Vec<PromoteSection>, JmError> {
+        self.runtime.block_on(self.promote_home_async())
+    }
+
+    /// Latest albums, public.
+    pub fn latest_comics(&self) -> Result<Vec<SearchComic>, JmError> {
+        self.runtime.block_on(self.latest_comics_async())
+    }
+
+    async fn promote_home_async(&self) -> Result<Vec<PromoteSection>, JmError> {
+        let query = [("_", now_unix()?.to_string())];
+        let mut last_error = None;
+        for mirror in self.candidates() {
+            match self.get_decrypted(&mirror, "/promote", &query).await {
+                Ok(text) => {
+                    let data: Vec<PromoteSectionResp> =
+                        serde_json::from_str(&text).map_err(|err| {
+                            JmError::InvalidResponse(format!(
+                                "promote data is invalid: {err}; data={}",
+                                truncate(&text, 200)
+                            ))
+                        })?;
+                    self.remember_mirror(&mirror);
+                    return Ok(data
+                        .into_iter()
+                        .map(|section| PromoteSection {
+                            id: section.id.to_string(),
+                            title: section.title,
+                            kind: section.kind,
+                            comics: section
+                                .content
+                                .into_iter()
+                                .filter_map(|value| {
+                                    serde_json::from_value::<SearchItem>(value)
+                                        .ok()
+                                        .and_then(search_comic_from_item)
+                                })
+                                .collect(),
+                        })
+                        .filter(|section| !section.comics.is_empty())
+                        .collect());
+                }
+                Err(err) => {
+                    tracing::warn!(%mirror, error = %err, "promote mirror failed");
+                    last_error = Some(err);
+                }
+            }
+        }
+        Err(last_error.map_or_else(
+            || JmError::InvalidResponse("no mirrors configured".to_owned()),
+            |err| JmError::AllMirrorsFailed(Box::new(err)),
+        ))
+    }
+
+    async fn latest_comics_async(&self) -> Result<Vec<SearchComic>, JmError> {
+        let mut last_error = None;
+        for mirror in self.candidates() {
+            match self.get_decrypted(&mirror, "/latest", &[]).await {
+                Ok(text) => {
+                    let items: Vec<SearchItem> = serde_json::from_str(&text).map_err(|err| {
+                        JmError::InvalidResponse(format!(
+                            "latest data is invalid: {err}; data={}",
+                            truncate(&text, 200)
+                        ))
+                    })?;
+                    self.remember_mirror(&mirror);
+                    return Ok(items
+                        .into_iter()
+                        .filter_map(search_comic_from_item)
+                        .collect());
+                }
+                Err(err) => {
+                    tracing::warn!(%mirror, error = %err, "latest mirror failed");
+                    last_error = Some(err);
+                }
+            }
+        }
+        Err(last_error.map_or_else(
+            || JmError::InvalidResponse("no mirrors configured".to_owned()),
+            |err| JmError::AllMirrorsFailed(Box::new(err)),
+        ))
     }
 
     async fn favorite_page_async(
@@ -1164,7 +1297,7 @@ impl JmClient {
         let related = comic
             .related_list
             .into_iter()
-            .filter_map(search_comic_from_item)
+            .filter_map(related_comic_from_item)
             .collect();
 
         Ok(ComicDetail {
@@ -1403,6 +1536,18 @@ fn search_comic_from_item(item: SearchItem) -> Option<SearchComic> {
     })
 }
 
+fn related_comic_from_item(item: RelatedItem) -> Option<SearchComic> {
+    let id = item.id.parse::<i64>().ok()?;
+    Some(SearchComic {
+        id: ComicId::new(id),
+        name: item.name,
+        author: item.author,
+        category: String::new(),
+        category_sub: String::new(),
+        cover_url: cover_url(id),
+    })
+}
+
 fn search_comic_from_detail(comic: &ComicDetail) -> SearchComic {
     SearchComic {
         id: comic.id,
@@ -1451,5 +1596,57 @@ mod tests {
             cover_url(384524),
             "https://cdn-msp3.18comic.vip/media/albums/384524_3x4.jpg"
         );
+    }
+
+    #[test]
+    fn promote_sections_accept_numeric_ids_and_parse_items() {
+        let sections: Vec<PromoteSectionResp> = serde_json::from_str(
+            r#"[{
+                "id": 998,
+                "title": "Shelf",
+                "type": "not_in_category_id",
+                "content": [{
+                    "id": "1455591",
+                    "name": "Album",
+                    "author": "Author",
+                    "category": {"id": "5", "title": "Korean"},
+                    "category_sub": {"id": null, "title": null}
+                }]
+            }]"#,
+        )
+        .unwrap();
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0].id, 998);
+        let comic: SearchItem = serde_json::from_value(sections[0].content[0].clone()).unwrap();
+        let comic = search_comic_from_item(comic).unwrap();
+        assert_eq!(comic.id.get(), 1455591);
+        assert_eq!(comic.category, "Korean");
+    }
+
+    #[test]
+    fn comic_resp_reads_snake_favorite_and_related_without_category() {
+        let comic: ComicRespData = serde_json::from_str(
+            r#"{
+                "id": 384524,
+                "name": "Look Back",
+                "author": ["Tatsuki"],
+                "tags": ["Drama"],
+                "description": "",
+                "series": [],
+                "related_list": [
+                    {"id": "149", "name": "Related", "author": "Someone", "image": ""}
+                ],
+                "is_favorite": true
+            }"#,
+        )
+        .unwrap();
+
+        assert!(comic.is_favorite);
+        assert_eq!(comic.related_list.len(), 1);
+        let related = related_comic_from_item(comic.related_list.into_iter().next().unwrap())
+            .expect("related item should parse");
+        assert_eq!(related.id.get(), 149);
+        assert_eq!(related.author, "Someone");
+        assert_eq!(related.cover_url, cover_url(149));
     }
 }

@@ -16,7 +16,11 @@
 - 阅读历史（库存页标签）与搜索历史（搜索页 chips）
 - 多选与批量操作：下载任务、详情章节、库存章节/导出/删除
 - Android 后台下载：前台服务、进度通知、WakeLock
-- GitHub Actions：push main 自动构建 Android/Linux release，并发布 `build-<run>` 预发布
+- 首页信息流：`/promote` 推荐货架 + `/latest` 最新更新
+- 相关推荐修复：`related_list` 解析、同作者回退、查看全部与连续浏览
+- 设置页拆分为 8 个子页面，新增显示/列数设置
+- 漫画列表网格：首页/搜索/收藏/每周/相关/库存；列数按页面独立持久化
+- GitHub Actions：tag `v*` 自动构建 Android/Linux 正式 Release；日常 push 只出构建产物
 - 登录接口（后端 + CLI，单次真机验证）
 - CLI：搜索、详情、章节列表、单页下载、漫画/章节下载（含断点）
 - 下载引擎：队列、并发、暂停/继续/删除、事件流、元数据
@@ -102,6 +106,10 @@ flutter test integration_test/network_test.dart -d linux
 ### CLI
 
 ```bash
+# 正式发布（会出现在 GitHub 主页 Latest）
+git tag v1.0.0
+git push m18c v1.0.0
+
 cargo run -p m18c-cli -- search "蓦然回首"
 cargo run -p m18c-cli -- --json search 384524
 cargo run -p m18c-cli -- comic 384524
@@ -298,20 +306,22 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 
 ## 7. 下一步建议（按优先级）
 
-1. **本地书签与历史**
+1. **首页与发现流增强**
+   - 排行榜、连载更新、推荐分类更多页
+2. **本地书签与历史**
    - 漫画/章节/页书签，不登录可用
    - 阅读历史、搜索历史
-2. **库存增强**
+3. **库存增强**
    - `library.json` 索引缓存、删除、检查更新、批量操作
    - 封面离线缓存
-3. **下载与导出收尾**
+4. **下载与导出收尾**
    - 全局速度、导出进度面板、Android SAF
-4. **阅读器**
+5. **阅读器**
    - 纵向连续模式、RTL、双击缩放、点击区域、阅读器设置
    - 章节末尾自动切换下一章
-5. **Android 平台**
+6. **Android 平台**
    - 后台下载前台服务/通知、返回键与生命周期
-6. **发布**
+7. **发布**
    - release 签名、CI、体积优化、诊断日志/崩溃上报
 
 ## 8. 本地敏感信息

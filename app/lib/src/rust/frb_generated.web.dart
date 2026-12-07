@@ -103,6 +103,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  LayoutSettingsDto dco_decode_layout_settings_dto(dynamic raw);
+
+  @protected
   LibraryChapterDto dco_decode_library_chapter_dto(dynamic raw);
 
   @protected
@@ -139,6 +142,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<PromoteSectionDto> dco_decode_list_promote_section_dto(dynamic raw);
+
+  @protected
   List<ReadingProgressDto> dco_decode_list_reading_progress_dto(dynamic raw);
 
   @protected
@@ -169,6 +175,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PageImageDto dco_decode_page_image_dto(dynamic raw);
+
+  @protected
+  PromoteSectionDto dco_decode_promote_section_dto(dynamic raw);
 
   @protected
   ReaderChapterDto dco_decode_reader_chapter_dto(dynamic raw);
@@ -313,6 +322,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  LayoutSettingsDto sse_decode_layout_settings_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibraryChapterDto sse_decode_library_chapter_dto(
     SseDeserializer deserializer,
   );
@@ -363,6 +377,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<PromoteSectionDto> sse_decode_list_promote_section_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ReadingProgressDto> sse_decode_list_reading_progress_dto(
     SseDeserializer deserializer,
   );
@@ -407,6 +426,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PageImageDto sse_decode_page_image_dto(SseDeserializer deserializer);
+
+  @protected
+  PromoteSectionDto sse_decode_promote_section_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReaderChapterDto sse_decode_reader_chapter_dto(SseDeserializer deserializer);
@@ -601,6 +625,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_layout_settings_dto(
+    LayoutSettingsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_library_chapter_dto(
     LibraryChapterDto self,
     SseSerializer serializer,
@@ -670,6 +700,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_promote_section_dto(
+    List<PromoteSectionDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_reading_progress_dto(
     List<ReadingProgressDto> self,
     SseSerializer serializer,
@@ -722,6 +758,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_page_image_dto(PageImageDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_promote_section_dto(
+    PromoteSectionDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_reader_chapter_dto(

@@ -1,10 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
+import 'package:m18c/settings/layout_settings.dart';
+import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/src/rust/api.dart';
+import 'package:m18c/widgets/comic_list.dart';
+import 'package:m18c/widgets/settings_widgets.dart';
 
 class WeeklyView extends StatefulWidget {
-  const WeeklyView({super.key});
+  const WeeklyView({super.key, required this.controller});
+
+  final SettingsController controller;
 
   @override
   State<WeeklyView> createState() => _WeeklyViewState();
@@ -32,7 +38,8 @@ class _WeeklyViewState extends State<WeeklyView> {
     try {
       final info = await weeklyInfo();
       if (!mounted) return;
-      final category = _categoryId ??
+      final category =
+          _categoryId ??
           (info.categories.isEmpty ? null : info.categories.first.id);
       final type = info.types.any((item) => item.id == _type)
           ? _type
@@ -90,6 +97,14 @@ class _WeeklyViewState extends State<WeeklyView> {
                   style: theme.textTheme.headlineSmall,
                 ),
               ),
+              ColumnPickerButton(
+                value: layoutValue(
+                  widget.controller.settings.layout,
+                  ComicSurface.weekly,
+                ),
+                onChanged: (value) =>
+                    setColumns(widget.controller, ComicSurface.weekly, value),
+              ),
               IconButton(
                 tooltip: strings.t('Refresh', '刷新'),
                 onPressed: _loadInfo,
@@ -127,9 +142,7 @@ class _WeeklyViewState extends State<WeeklyView> {
                 for (final type in info.types)
                   ChoiceChip(
                     label: Text(
-                      type.title.isEmpty
-                          ? strings.t('All', '全部')
-                          : type.title,
+                      type.title.isEmpty ? strings.t('All', '全部') : type.title,
                     ),
                     selected: _type == type.id,
                     onSelected: (_) {
@@ -155,54 +168,25 @@ class _WeeklyViewState extends State<WeeklyView> {
               child: Center(child: CircularProgressIndicator()),
             )
           else if (_list != null)
-            for (final comic in _list!.comics) ...[
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: SizedBox(
-                      width: 44,
-                      height: 58,
-                      child: Image.network(
-                        comic.coverUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stack) => ColoredBox(
-                          color: scheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.menu_book_outlined,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
+            ComicList(
+              comics: _list!.comics,
+              columns: columnsFor(
+                widget.controller,
+                ComicSurface.weekly,
+                context,
+              ),
+              onTap: (comic) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ComicDetailPage(
+                      comicId: comic.id.toInt(),
+                      initialName: comic.name,
+                      initialCoverUrl: comic.coverUrl,
                     ),
                   ),
-                  title: Text(
-                    comic.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    comic.author,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ComicDetailPage(
-                          comicId: comic.id.toInt(),
-                          initialName: comic.name,
-                          initialCoverUrl: comic.coverUrl,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
+                );
+              },
+            ),
           const SizedBox(height: 24),
         ],
       ),
