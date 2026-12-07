@@ -393,8 +393,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                 title: Text(strings.t('Local details', '本地详情')),
                 subtitle: Text(
                   strings.t(
-                    'Showing local library metadata; refreshing from the network.',
-                    '当前显示本地库存信息，正在尝试从网络刷新。',
+                    'Using the downloaded chapter list from your library.',
+                    '使用本地库存中的已下载章节列表。',
                   ),
                 ),
               ),
