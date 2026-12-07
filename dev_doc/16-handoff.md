@@ -252,6 +252,8 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 ## 9. 最近提交
 
 ```text
+6aeb330 perf: embed JPEG pages directly in PDF export
+4abdfa1 docs: record export and speed handoff
 a2ca468 feat: add PDF export, speed stats and retry/rate settings
 6ee39c6 docs: record CBZ export handoff
 dfdea34 feat: export CBZ from library and retry failed page downloads
