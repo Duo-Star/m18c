@@ -114,7 +114,7 @@ jobs:
         run: >
           xvfb-run -a
           --server-args="-screen 0 1280x1024x24 -ac +extension GLX +render -noreset"
-          flutter test integration_test/bridge_test.dart -d linux --no-dds
+          flutter test integration_test/bridge_test.dart -d linux --no-dds -r expanded
 
   android:
     name: Android APK (arm64)
