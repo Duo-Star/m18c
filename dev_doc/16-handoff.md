@@ -226,6 +226,8 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 - Android 13+ 首次启动服务时请求通知权限，拒绝不阻塞下载。
 - 设置页 Android 下可关闭“后台下载”；关闭后不启动前台服务。
 - 桌面/测试环境 `MethodChannel` 不存在时静默降级。
+- 真机验证：开始下载后前台服务启动，通知显示“1 个章节下载中 · 2%”；任务完成/队列为空后服务与通知自动停止。
+- 通知权限在用户从详情/收藏发起下载时请求；拒绝后下载仍继续，但通知不可见。
 
 ### 多选与批量操作
 
@@ -262,20 +264,17 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 
 ## 5. 本轮完成
 
-- `settings.rs`：TOML schema、默认值、校验、缓存、原子保存
-- `JmClientConfig`：代理、镜像、超时；保存设置后重建客户端
-- 下载队列 `downloads.json`、启动恢复、历史裁剪、损坏回退
-- `library.rs`：库存扫描、章节合并、本地页解析
-- `export.rs`：CBZ + `ComicInfo.xml`、PDF 合并/outline、跳过策略
-- 下载速度/ETA、可配置退避、全局页面间隔
-- 下载单页自动重试（可配置次数）
-- 阅读器本地优先，已下载章节可离线打开
-- Flutter：Settings 页、Library 页、中英切换、动态取色入口
-- 下载页与详情页文案接入中英切换
-- Linux 集成测试：设置页、语言切换、恢复队列、库存、离线阅读
-- CBZ/PDF 导出由 Rust 单测、CLI 与 Android 真机手动验证；137 页 PDF 约 2.6s / 32MB
-- 导出完成后：桌面打开目录、Android 分享
-- Android 真机：设置页、动态取色、中英切换、队列恢复、离线阅读
+- 阅读器拆分为 `app/lib/reader/`，新增纵向连续模式与横向/纵向切换
+- 阅读器设置 `[reader]`：布局、背景、RTL、点击区域、双击缩放、屏幕常亮
+- 阅读器内快捷设置 + 设置页入口；`saveReaderSettings` 不重建 HTTP 客户端
+- 阅读历史：`reading.json` 保存漫画/封面/章节元数据，库存页历史标签续读
+- 搜索历史：`search_history.json`，搜索页最近 8 条 chips
+- 多选批量：下载任务暂停/继续/删除，详情章节下载所选，库存批量导出/删除
+- 库存删除更新 `comic.json`、取消匹配下载任务、可选删除导出文件
+- Android 前台服务：dataSync、进度通知、WakeLock、通知权限请求
+- 全局 `DownloadMonitor`，下载页与通知共享队列快照
+- Linux 集成测试：纵向阅读器、模式切换、阅读历史、库存删除、下载任务清理
+- 真机：release APK 24.7MB 安装启动；前台服务通知显示“1 个章节下载中 · 2%”，完成后自动停止
 
 ## 6. 已知问题
 
@@ -289,7 +288,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 8. 下载队列恢复后按章节重新获取元数据（首个网络请求），不是完全离线恢复。
 9. 下载速度是每任务速度，没有全局速度汇总与速度曲线。
 10. 导出没有细粒度进度条；PDF 直接嵌入 JPEG，137 页约 2-3 秒，UI 使用等待指示。
-11. 删除任务没有二次确认；Flutter 侧点击即删。
+11. 单条下载删除仍是点击即删；批量删除有确认框。
 12. 桌面可打开导出目录；Android 可分享文件，但尚未做 SAF 导出。
 13. 页面下载仍经过页缓存，非流式落盘；大图内存占用待优化。
 14. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
@@ -322,6 +321,10 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 ## 9. 最近提交
 
 ```text
+97e0d04 feat(android): keep downloads alive with foreground service
+47e2348 feat(library): add multi-select, batch export and delete
+43281f9 feat(history): add reading and search history
+82dd65d feat(reader): add vertical continuous mode and reader settings
 6aeb330 perf: embed JPEG pages directly in PDF export
 4abdfa1 docs: record export and speed handoff
 a2ca468 feat: add PDF export, speed stats and retry/rate settings
