@@ -113,8 +113,8 @@ jobs:
           # the FRB error path stalls the integration-test app, so keep the
           # bridge error-path test on the normal (no-backtrace) path.
           RUST_BACKTRACE: "0"
-        # --no-dds avoids the integration_test desktop teardown race where a
-        # passing run can be reported as a retroactive failure (exit 1).
+        # --no-dds reduces desktop debug-service variance. The error-path
+        # hang itself is avoided by RUST_BACKTRACE=0 below.
         run: >
           xvfb-run -a
           --server-args="-screen 0 1280x1024x24 -ac +extension GLX +render -noreset"

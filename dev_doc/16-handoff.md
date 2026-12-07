@@ -293,6 +293,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 13. 页面下载仍经过页缓存，非流式落盘；大图内存占用待优化。
 14. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
 15. 无文件日志（CLI 有 tracing，但无滚动文件）。
+16. Linux 集成测试需 `RUST_BACKTRACE=0`：FRB 2.13 错误路径格式化 anyhow backtrace 会卡住测试进程。
 
 ## 7. 下一步建议（按优先级）
 

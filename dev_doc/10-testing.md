@@ -135,7 +135,8 @@ async fn image_empty_response_retries_with_ts() { ... }
 ### 6.0 Flutter / FRB
 - `flutter analyze` 必须零 issue。
 - `flutter test`：widget 测试（页面状态、表单校验、空/错误状态）。
-- `flutter test integration_test/bridge_test.dart -d linux`：验证 FRB 命令、异步、流、错误映射。
+- `RUST_BACKTRACE=0 flutter test integration_test/bridge_test.dart -d linux --no-dds`：验证 FRB 命令、异步、流、错误映射。
+  - 必须关闭 Rust backtrace：FRB 2.13 在错误路径格式化 anyhow backtrace 时会卡住集成测试 app。
 - Rust 侧单测覆盖桥接 DTO 与纯逻辑。
 - 真机 Android 用 `flutter run` / 安装 APK 做冒烟。
 
@@ -162,7 +163,7 @@ jobs:
   rust-layers:   cargo run -p m18c-xtask -- check-layers
   rust-audit:    cargo audit
   flutter:       flutter analyze && flutter test
-  flutter-frb:   flutter test integration_test/bridge_test.dart -d linux
+  flutter-frb:   RUST_BACKTRACE=0 xvfb-run -a flutter test integration_test/bridge_test.dart -d linux --no-dds
   build-linux:   flutter build linux --release
   build-android: flutter build apk --release --target-platform android-arm64
 ```
