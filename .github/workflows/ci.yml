@@ -109,6 +109,10 @@ jobs:
         env:
           GDK_BACKEND: x11
           LIBGL_ALWAYS_SOFTWARE: "1"
+          # anyhow captures a backtrace when RUST_BACKTRACE=1. Formatting it in
+          # the FRB error path stalls the integration-test app, so keep the
+          # bridge error-path test on the normal (no-backtrace) path.
+          RUST_BACKTRACE: "0"
         # --no-dds avoids the integration_test desktop teardown race where a
         # passing run can be reported as a retroactive failure (exit 1).
         run: >
