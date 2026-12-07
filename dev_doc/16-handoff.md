@@ -11,6 +11,8 @@
 - 搜索 / 漫画详情 / 章节阅读
 - 阅读页磁盘缓存、阅读进度、续读
 - 阅读器分页、预取、取消令牌、拖动预览、页码 Scrubber
+- 阅读器纵向连续模式、横向/纵向切换、RTL
+- 阅读器设置：背景、点击区域、双击缩放、屏幕常亮
 - 登录接口（后端 + CLI，单次真机验证）
 - CLI：搜索、详情、章节列表、单页下载、漫画/章节下载（含断点）
 - 下载引擎：队列、并发、暂停/继续/删除、事件流、元数据
@@ -37,7 +39,7 @@
 - 书签、阅读历史、搜索历史
 - 本地库存索引/删除/检查更新
 - 设置导入/导出、阅读器设置
-- 阅读器纵向模式、章节自动切换
+- 阅读器章节末尾自动切换下一章
 
 ## 2. 目录速览
 
@@ -154,6 +156,8 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
     retry_attempts / retry_base_ms / page_interval_ms
   - `[cache]` page_cache_max_mb
   - `[export]` skip_mode = ask|skip|overwrite
+  - `[reader]` mode(auto|paged|vertical) / direction(ltr|rtl) / background(black|dark|white) /
+    tap_zones / double_tap_zoom / keep_screen_on
 - 主题：system/light/dark；颜色：预设或动态取色；语言：system/zh/en。
 - Android 下载目录固定为应用存储；桌面可编辑自定义路径。
 - `dynamic_color` 在 Android 12+ 提供动态色，其他平台回落到预设色。
@@ -185,6 +189,17 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
   - `getLocalPagePath(comicId, chapterId, index, filename)`
 - 未下载章节仍回退在线获取与页缓存。
 - Library 页可展开漫画、查看章节完成度、直接离线阅读。
+
+### 阅读器
+
+- 入口：`app/lib/reader/`；纵向使用 `scrollable_positioned_list`，按视口中心页保存进度。
+- `auto` 模式按宽度选择：手机竖屏纵向，桌面横向。
+- 横向支持 RTL（`PageView.reverse`）；双击原位放大，捏合缩放。
+- 纵向双击打开全屏缩放层，避免和滚动手势冲突。
+- 点击区域：左右 25% 翻页、中间切换工具栏；可关闭。
+- 屏幕常亮使用 `wakelock_plus`，退出阅读器释放。
+- 阅读器内 `tune` 快捷设置与设置页共用 `[reader]`。
+- 保存阅读设置走 `saveReaderSettings`，不会重建 HTTP 客户端。
 
 ### 下载速度与限速
 

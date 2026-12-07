@@ -43,6 +43,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  ReaderSettingsDto dco_decode_box_autoadd_reader_settings_dto(dynamic raw);
+
+  @protected
   ReadingProgressDto dco_decode_box_autoadd_reading_progress_dto(dynamic raw);
 
   @protected
@@ -162,6 +165,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReaderChapterDto dco_decode_reader_chapter_dto(dynamic raw);
 
   @protected
+  ReaderSettingsDto dco_decode_reader_settings_dto(dynamic raw);
+
+  @protected
   ReadingProgressDto dco_decode_reading_progress_dto(dynamic raw);
 
   @protected
@@ -221,6 +227,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ReaderSettingsDto sse_decode_box_autoadd_reader_settings_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReadingProgressDto sse_decode_box_autoadd_reading_progress_dto(
@@ -376,6 +387,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReaderChapterDto sse_decode_reader_chapter_dto(SseDeserializer deserializer);
 
   @protected
+  ReaderSettingsDto sse_decode_reader_settings_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReadingProgressDto sse_decode_reading_progress_dto(
     SseDeserializer deserializer,
   );
@@ -447,6 +463,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_reader_settings_dto(
+    ReaderSettingsDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_reading_progress_dto(
@@ -658,6 +680,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reader_chapter_dto(
     ReaderChapterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_settings_dto(
+    ReaderSettingsDto self,
     SseSerializer serializer,
   );
 

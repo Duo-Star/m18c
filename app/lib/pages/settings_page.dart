@@ -570,6 +570,134 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
         _Section(
+          title: strings.t('Reader', '阅读器'),
+          icon: Icons.auto_stories_outlined,
+          children: [
+            _label(strings.t('Layout', '布局')),
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'auto',
+                  label: Text(strings.t('Auto', '自动')),
+                ),
+                ButtonSegment(
+                  value: 'paged',
+                  label: Text(strings.t('Paged', '翻页')),
+                ),
+                ButtonSegment(
+                  value: 'vertical',
+                  label: Text(strings.t('Scroll', '纵向')),
+                ),
+              ],
+              selected: {_draft.reader.mode},
+              onSelectionChanged: (selected) => _update(
+                _draft.copyWith(
+                  reader: _draft.reader.copyWith(mode: selected.first),
+                ),
+                immediate: true,
+              ),
+            ),
+            const SizedBox(height: 18),
+            _label(strings.t('Background', '背景')),
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'black',
+                  label: Text(strings.t('Black', '黑色')),
+                ),
+                ButtonSegment(
+                  value: 'dark',
+                  label: Text(strings.t('Dark', '深灰')),
+                ),
+                ButtonSegment(
+                  value: 'white',
+                  label: Text(strings.t('White', '白色')),
+                ),
+              ],
+              selected: {_draft.reader.background},
+              onSelectionChanged: (selected) => _update(
+                _draft.copyWith(
+                  reader: _draft.reader.copyWith(background: selected.first),
+                ),
+                immediate: true,
+              ),
+            ),
+            const SizedBox(height: 18),
+            _label(strings.t('Reading direction', '阅读方向')),
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(
+                  value: 'ltr',
+                  label: Text(strings.t('Left to right', '从左到右')),
+                ),
+                ButtonSegment(
+                  value: 'rtl',
+                  label: Text(strings.t('Right to left', '从右到左')),
+                ),
+              ],
+              selected: {_draft.reader.direction},
+              onSelectionChanged: (selected) => _update(
+                _draft.copyWith(
+                  reader: _draft.reader.copyWith(direction: selected.first),
+                ),
+                immediate: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.t('Tap zones', '点击区域')),
+              subtitle: Text(
+                strings.t(
+                  'Tap the left or right edge to change pages.',
+                  '点击左右边缘翻页，中间区域切换工具栏。',
+                ),
+              ),
+              value: _draft.reader.tapZones,
+              onChanged: (value) => _update(
+                _draft.copyWith(
+                  reader: _draft.reader.copyWith(tapZones: value),
+                ),
+                immediate: true,
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.t('Double-tap zoom', '双击缩放')),
+              subtitle: Text(
+                strings.t(
+                  'Zoom in on the tapped point.',
+                  '在双击位置放大。',
+                ),
+              ),
+              value: _draft.reader.doubleTapZoom,
+              onChanged: (value) => _update(
+                _draft.copyWith(
+                  reader: _draft.reader.copyWith(doubleTapZoom: value),
+                ),
+                immediate: true,
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.t('Keep screen on', '屏幕常亮')),
+              subtitle: Text(
+                strings.t(
+                  'Prevent the screen from sleeping while reading.',
+                  '阅读时保持屏幕常亮。',
+                ),
+              ),
+              value: _draft.reader.keepScreenOn,
+              onChanged: (value) => _update(
+                _draft.copyWith(
+                  reader: _draft.reader.copyWith(keepScreenOn: value),
+                ),
+                immediate: true,
+              ),
+            ),
+          ],
+        ),
+        _Section(
           title: strings.t('Export', '导出'),
           icon: Icons.archive_outlined,
           children: [

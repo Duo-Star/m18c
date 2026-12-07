@@ -30,6 +30,7 @@ pub struct Settings {
     pub download: DownloadSettings,
     pub cache: CacheSettings,
     pub export: ExportSettings,
+    pub reader: ReaderSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +86,20 @@ pub struct CacheSettings {
     pub page_cache_max_mb: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReaderSettings {
+    /// `auto`, `paged` or `vertical`.
+    pub mode: String,
+    /// `ltr` or `rtl`. Only affects horizontal paged reading.
+    pub direction: String,
+    /// `black`, `dark` or `white`.
+    pub background: String,
+    pub tap_zones: bool,
+    pub double_tap_zoom: bool,
+    pub keep_screen_on: bool,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -94,6 +109,7 @@ impl Default for Settings {
             download: DownloadSettings::default(),
             cache: CacheSettings::default(),
             export: ExportSettings::default(),
+            reader: ReaderSettings::default(),
         }
     }
 }
@@ -143,6 +159,19 @@ impl Default for ExportSettings {
     }
 }
 
+impl Default for ReaderSettings {
+    fn default() -> Self {
+        Self {
+            mode: "auto".to_owned(),
+            direction: "ltr".to_owned(),
+            background: "black".to_owned(),
+            tap_zones: true,
+            double_tap_zoom: true,
+            keep_screen_on: true,
+        }
+    }
+}
+
 impl Settings {
     /// Clamp values coming from the UI or a hand-edited TOML file.
     pub fn normalize(&mut self) {
@@ -172,6 +201,14 @@ impl Settings {
 
         self.cache.page_cache_max_mb = self.cache.page_cache_max_mb.min(102_400);
         self.export.skip_mode = pick(&self.export.skip_mode, &["ask", "skip", "overwrite"], "ask");
+
+        self.reader.mode = pick(&self.reader.mode, &["auto", "paged", "vertical"], "auto");
+        self.reader.direction = pick(&self.reader.direction, &["ltr", "rtl"], "ltr");
+        self.reader.background = pick(
+            &self.reader.background,
+            &["black", "dark", "white"],
+            "black",
+        );
     }
 
     /// Configured download root, or the default under the data directory.
@@ -341,6 +378,12 @@ mod tests {
         assert_eq!(settings.download.retry_attempts, 2);
         assert_eq!(settings.download.page_interval_ms, 0);
         assert_eq!(settings.export.skip_mode, "ask");
+        assert_eq!(settings.reader.mode, "auto");
+        assert_eq!(settings.reader.direction, "ltr");
+        assert_eq!(settings.reader.background, "black");
+        assert!(settings.reader.tap_zones);
+        assert!(settings.reader.double_tap_zoom);
+        assert!(settings.reader.keep_screen_on);
     }
 
     #[test]
@@ -357,6 +400,9 @@ mod tests {
         settings.download.retry_base_ms = 1;
         settings.download.page_interval_ms = 9999;
         settings.export.skip_mode = "never".to_owned();
+        settings.reader.mode = "diagonal".to_owned();
+        settings.reader.direction = "ttb".to_owned();
+        settings.reader.background = "purple".to_owned();
         settings.normalize();
 
         assert_eq!(settings.ui.theme_mode, "system");
@@ -370,6 +416,9 @@ mod tests {
         assert_eq!(settings.download.retry_base_ms, 100);
         assert_eq!(settings.download.page_interval_ms, 2000);
         assert_eq!(settings.export.skip_mode, "ask");
+        assert_eq!(settings.reader.mode, "auto");
+        assert_eq!(settings.reader.direction, "ltr");
+        assert_eq!(settings.reader.background, "black");
     }
 
     #[test]
@@ -381,6 +430,10 @@ mod tests {
         settings.network.mirror_mode = "custom".to_owned();
         settings.network.mirrors = vec!["example.com".to_owned()];
         settings.download.active_chapters = 3;
+        settings.reader.mode = "vertical".to_owned();
+        settings.reader.direction = "rtl".to_owned();
+        settings.reader.background = "dark".to_owned();
+        settings.reader.tap_zones = false;
         settings.save_to(&path).unwrap();
 
         let loaded = Settings::load_from(&path).unwrap();

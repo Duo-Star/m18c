@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
-import 'package:m18c/pages/chapter_reader_page.dart';
+import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:share_plus/share_plus.dart';
 

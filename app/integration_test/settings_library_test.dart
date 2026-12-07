@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/main.dart' as app;
-import 'package:m18c/pages/chapter_reader_page.dart';
+import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:path_provider/path_provider.dart';
 
 const _comicId = 990001;

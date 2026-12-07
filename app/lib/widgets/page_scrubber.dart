@@ -11,6 +11,9 @@ class PageScrubber extends StatefulWidget {
     required this.onInteractionStart,
     required this.onInteractionEnd,
     this.onPreview,
+    this.activeColor,
+    this.inactiveColor,
+    this.thumbColor,
   });
 
   final int value;
@@ -19,6 +22,9 @@ class PageScrubber extends StatefulWidget {
   final VoidCallback onInteractionStart;
   final VoidCallback onInteractionEnd;
   final ValueChanged<int>? onPreview;
+  final Color? activeColor;
+  final Color? inactiveColor;
+  final Color? thumbColor;
 
   @override
   State<PageScrubber> createState() => PageScrubberState();
@@ -91,9 +97,9 @@ class PageScrubberState extends State<PageScrubber> {
                       thumbX: thumbX,
                       padding: padding,
                       thumbSize: thumbSize,
-                      active: scheme.primary,
-                      inactive: Colors.white24,
-                      thumb: scheme.primary,
+                      active: widget.activeColor ?? scheme.primary,
+                      inactive: widget.inactiveColor ?? Colors.white24,
+                      thumb: widget.thumbColor ?? scheme.primary,
                       pressed: _dragRatio != null,
                     ),
                   ),

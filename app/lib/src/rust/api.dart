@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -106,6 +106,10 @@ Future<SettingsDto> loadSettings() =>
 /// Save settings and apply the parts that can change at runtime.
 Future<void> saveSettings({required SettingsDto settings}) =>
     RustLib.instance.api.crateApiSaveSettings(settings: settings);
+
+/// Save only reader preferences. Does not rebuild the HTTP client.
+Future<void> saveReaderSettings({required ReaderSettingsDto reader}) =>
+    RustLib.instance.api.crateApiSaveReaderSettings(reader: reader);
 
 /// Open a file or folder with the OS default handler (desktop).
 Future<void> openPath({required String path}) =>
@@ -890,6 +894,46 @@ class ReaderChapterDto {
           images == other.images;
 }
 
+/// Reader settings shared with Flutter.
+class ReaderSettingsDto {
+  final String mode;
+  final String direction;
+  final String background;
+  final bool tapZones;
+  final bool doubleTapZoom;
+  final bool keepScreenOn;
+
+  const ReaderSettingsDto({
+    required this.mode,
+    required this.direction,
+    required this.background,
+    required this.tapZones,
+    required this.doubleTapZoom,
+    required this.keepScreenOn,
+  });
+
+  @override
+  int get hashCode =>
+      mode.hashCode ^
+      direction.hashCode ^
+      background.hashCode ^
+      tapZones.hashCode ^
+      doubleTapZoom.hashCode ^
+      keepScreenOn.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderSettingsDto &&
+          runtimeType == other.runtimeType &&
+          mode == other.mode &&
+          direction == other.direction &&
+          background == other.background &&
+          tapZones == other.tapZones &&
+          doubleTapZoom == other.doubleTapZoom &&
+          keepScreenOn == other.keepScreenOn;
+}
+
 /// Reading progress for one chapter.
 class ReadingProgressDto {
   final PlatformInt64 chapterId;
@@ -998,6 +1042,7 @@ class SettingsDto {
   final DownloadSettingsDto download;
   final CacheSettingsDto cache;
   final ExportSettingsDto export_;
+  final ReaderSettingsDto reader;
 
   const SettingsDto({
     required this.ui,
@@ -1005,6 +1050,7 @@ class SettingsDto {
     required this.download,
     required this.cache,
     required this.export_,
+    required this.reader,
   });
 
   @override
@@ -1013,7 +1059,8 @@ class SettingsDto {
       network.hashCode ^
       download.hashCode ^
       cache.hashCode ^
-      export_.hashCode;
+      export_.hashCode ^
+      reader.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1024,7 +1071,8 @@ class SettingsDto {
           network == other.network &&
           download == other.download &&
           cache == other.cache &&
-          export_ == other.export_;
+          export_ == other.export_ &&
+          reader == other.reader;
 }
 
 /// UI settings shared with Flutter.

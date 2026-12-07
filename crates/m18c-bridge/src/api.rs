@@ -206,6 +206,17 @@ pub struct CacheSettingsDto {
     pub page_cache_max_mb: u32,
 }
 
+/// Reader settings shared with Flutter.
+#[derive(Debug, Clone)]
+pub struct ReaderSettingsDto {
+    pub mode: String,
+    pub direction: String,
+    pub background: String,
+    pub tap_zones: bool,
+    pub double_tap_zoom: bool,
+    pub keep_screen_on: bool,
+}
+
 /// Full settings document.
 #[derive(Debug, Clone)]
 pub struct SettingsDto {
@@ -214,6 +225,7 @@ pub struct SettingsDto {
     pub download: DownloadSettingsDto,
     pub cache: CacheSettingsDto,
     pub export: ExportSettingsDto,
+    pub reader: ReaderSettingsDto,
 }
 
 /// Page cache usage.
@@ -307,6 +319,14 @@ impl From<&m18c_infra::settings::Settings> for SettingsDto {
             export: ExportSettingsDto {
                 skip_mode: settings.export.skip_mode.clone(),
             },
+            reader: ReaderSettingsDto {
+                mode: settings.reader.mode.clone(),
+                direction: settings.reader.direction.clone(),
+                background: settings.reader.background.clone(),
+                tap_zones: settings.reader.tap_zones,
+                double_tap_zoom: settings.reader.double_tap_zoom,
+                keep_screen_on: settings.reader.keep_screen_on,
+            },
         }
     }
 }
@@ -341,6 +361,14 @@ fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
         },
         export: m18c_infra::settings::ExportSettings {
             skip_mode: dto.export.skip_mode,
+        },
+        reader: m18c_infra::settings::ReaderSettings {
+            mode: dto.reader.mode,
+            direction: dto.reader.direction,
+            background: dto.reader.background,
+            tap_zones: dto.reader.tap_zones,
+            double_tap_zoom: dto.reader.double_tap_zoom,
+            keep_screen_on: dto.reader.keep_screen_on,
         },
     }
 }
@@ -636,8 +664,14 @@ pub fn save_settings(settings: SettingsDto) -> anyhow::Result<()> {
     let mut settings = settings_from_dto(settings);
     settings.normalize();
 
+    let network_changed = m18c_infra::settings::Settings::load()
+        .map(|current| current.network != settings.network)
+        .unwrap_or(true);
     // Build first so an invalid proxy URL is rejected before we persist it.
-    let client = build_client_with(&settings)?;
+    let next_client = network_changed
+        .then(|| build_client_with(&settings))
+        .transpose()?;
+
     settings.save()?;
     DownloadManager::global().configure(
         settings.download.active_chapters,
@@ -646,8 +680,25 @@ pub fn save_settings(settings: SettingsDto) -> anyhow::Result<()> {
         settings.download.retry_base_ms,
         settings.download.page_interval_ms,
     );
-    let mut guard = client_cell().lock().unwrap_or_else(PoisonError::into_inner);
-    *guard = Some(client);
+    if let Some(client) = next_client {
+        let mut guard = client_cell().lock().unwrap_or_else(PoisonError::into_inner);
+        *guard = Some(client);
+    }
+    Ok(())
+}
+
+/// Save only reader preferences. Does not rebuild the HTTP client.
+pub fn save_reader_settings(reader: ReaderSettingsDto) -> anyhow::Result<()> {
+    let mut settings = m18c_infra::settings::Settings::load()?;
+    settings.reader = m18c_infra::settings::ReaderSettings {
+        mode: reader.mode,
+        direction: reader.direction,
+        background: reader.background,
+        tap_zones: reader.tap_zones,
+        double_tap_zoom: reader.double_tap_zoom,
+        keep_screen_on: reader.keep_screen_on,
+    };
+    settings.save()?;
     Ok(())
 }
 

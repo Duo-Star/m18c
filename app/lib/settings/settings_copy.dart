@@ -61,6 +61,24 @@ extension CacheSettingsCopy on CacheSettingsDto {
   );
 }
 
+extension ReaderSettingsCopy on ReaderSettingsDto {
+  ReaderSettingsDto copyWith({
+    String? mode,
+    String? direction,
+    String? background,
+    bool? tapZones,
+    bool? doubleTapZoom,
+    bool? keepScreenOn,
+  }) => ReaderSettingsDto(
+    mode: mode ?? this.mode,
+    direction: direction ?? this.direction,
+    background: background ?? this.background,
+    tapZones: tapZones ?? this.tapZones,
+    doubleTapZoom: doubleTapZoom ?? this.doubleTapZoom,
+    keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+  );
+}
+
 extension SettingsCopy on SettingsDto {
   SettingsDto copyWith({
     UiSettingsDto? ui,
@@ -68,11 +86,13 @@ extension SettingsCopy on SettingsDto {
     DownloadSettingsDto? download,
     CacheSettingsDto? cache,
     ExportSettingsDto? exportSettings,
+    ReaderSettingsDto? reader,
   }) => SettingsDto(
     ui: ui ?? this.ui,
     network: network ?? this.network,
     download: download ?? this.download,
     cache: cache ?? this.cache,
     export_: exportSettings ?? export_,
+    reader: reader ?? this.reader,
   );
 }
