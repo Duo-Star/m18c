@@ -2193,8 +2193,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DownloadSettingsDto dco_decode_download_settings_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return DownloadSettingsDto(
       root: dco_decode_String(arr[0]),
       activeChapters: dco_decode_u_32(arr[1]),
@@ -2203,6 +2203,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       retryAttempts: dco_decode_u_32(arr[4]),
       retryBaseMs: dco_decode_u_32(arr[5]),
       pageIntervalMs: dco_decode_u_32(arr[6]),
+      backgroundService: dco_decode_bool(arr[7]),
     );
   }
 
@@ -2863,6 +2864,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_retryAttempts = sse_decode_u_32(deserializer);
     var var_retryBaseMs = sse_decode_u_32(deserializer);
     var var_pageIntervalMs = sse_decode_u_32(deserializer);
+    var var_backgroundService = sse_decode_bool(deserializer);
     return DownloadSettingsDto(
       root: var_root,
       activeChapters: var_activeChapters,
@@ -2871,6 +2873,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       retryAttempts: var_retryAttempts,
       retryBaseMs: var_retryBaseMs,
       pageIntervalMs: var_pageIntervalMs,
+      backgroundService: var_backgroundService,
     );
   }
 
@@ -3665,6 +3668,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.retryAttempts, serializer);
     sse_encode_u_32(self.retryBaseMs, serializer);
     sse_encode_u_32(self.pageIntervalMs, serializer);
+    sse_encode_bool(self.backgroundService, serializer);
   }
 
   @protected

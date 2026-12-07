@@ -15,6 +15,7 @@
 - 阅读器设置：背景、点击区域、双击缩放、屏幕常亮
 - 阅读历史（库存页标签）与搜索历史（搜索页 chips）
 - 多选与批量操作：下载任务、详情章节、库存章节/导出/删除
+- Android 后台下载：前台服务、进度通知、WakeLock
 - 登录接口（后端 + CLI，单次真机验证）
 - CLI：搜索、详情、章节列表、单页下载、漫画/章节下载（含断点）
 - 下载引擎：队列、并发、暂停/继续/删除、事件流、元数据
@@ -213,6 +214,18 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 - 屏幕常亮使用 `wakelock_plus`，退出阅读器释放。
 - 阅读器内 `tune` 快捷设置与设置页共用 `[reader]`。
 - 保存阅读设置走 `saveReaderSettings`，不会重建 HTTP 客户端。
+
+### Android 后台下载
+
+- Rust 下载线程在应用进程内运行；Android 侧用 `DownloadForegroundService` 保持进程存活。
+- `DownloadMonitor` 全局订阅 `downloadEvents()`，所有页面与通知共享同一队列快照。
+- 有 running/queued 任务时启动前台服务；全部暂停/完成/失败后停止。
+- 通知渠道 `m18c_downloads`，低重要性、仅提示一次、显示聚合百分比。
+- 服务持有 `PARTIAL_WAKE_LOCK`（每次更新续 30 分钟），停止时释放。
+- Manifest：`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`、`WAKE_LOCK`；服务类型 `dataSync`。
+- Android 13+ 首次启动服务时请求通知权限，拒绝不阻塞下载。
+- 设置页 Android 下可关闭“后台下载”；关闭后不启动前台服务。
+- 桌面/测试环境 `MethodChannel` 不存在时静默降级。
 
 ### 多选与批量操作
 

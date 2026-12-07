@@ -636,6 +636,7 @@ class DownloadSettingsDto {
   final int retryAttempts;
   final int retryBaseMs;
   final int pageIntervalMs;
+  final bool backgroundService;
 
   const DownloadSettingsDto({
     required this.root,
@@ -645,6 +646,7 @@ class DownloadSettingsDto {
     required this.retryAttempts,
     required this.retryBaseMs,
     required this.pageIntervalMs,
+    required this.backgroundService,
   });
 
   @override
@@ -655,7 +657,8 @@ class DownloadSettingsDto {
       autoResume.hashCode ^
       retryAttempts.hashCode ^
       retryBaseMs.hashCode ^
-      pageIntervalMs.hashCode;
+      pageIntervalMs.hashCode ^
+      backgroundService.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -668,7 +671,8 @@ class DownloadSettingsDto {
           autoResume == other.autoResume &&
           retryAttempts == other.retryAttempts &&
           retryBaseMs == other.retryBaseMs &&
-          pageIntervalMs == other.pageIntervalMs;
+          pageIntervalMs == other.pageIntervalMs &&
+          backgroundService == other.backgroundService;
 }
 
 /// One chapter that could not be exported.

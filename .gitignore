@@ -5,6 +5,7 @@
 *.log
 *.tmp
 .DS_Store
+.kotlin/
 
 # local config / data
 /config.toml

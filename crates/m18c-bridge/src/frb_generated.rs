@@ -2226,6 +2226,7 @@ impl SseDecode for crate::api::DownloadSettingsDto {
         let mut var_retryAttempts = <u32>::sse_decode(deserializer);
         let mut var_retryBaseMs = <u32>::sse_decode(deserializer);
         let mut var_pageIntervalMs = <u32>::sse_decode(deserializer);
+        let mut var_backgroundService = <bool>::sse_decode(deserializer);
         return crate::api::DownloadSettingsDto {
             root: var_root,
             active_chapters: var_activeChapters,
@@ -2234,6 +2235,7 @@ impl SseDecode for crate::api::DownloadSettingsDto {
             retry_attempts: var_retryAttempts,
             retry_base_ms: var_retryBaseMs,
             page_interval_ms: var_pageIntervalMs,
+            background_service: var_backgroundService,
         };
     }
 }
@@ -3110,6 +3112,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::DownloadSettingsDto {
             self.retry_attempts.into_into_dart().into_dart(),
             self.retry_base_ms.into_into_dart().into_dart(),
             self.page_interval_ms.into_into_dart().into_dart(),
+            self.background_service.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3696,6 +3699,7 @@ impl SseEncode for crate::api::DownloadSettingsDto {
         <u32>::sse_encode(self.retry_attempts, serializer);
         <u32>::sse_encode(self.retry_base_ms, serializer);
         <u32>::sse_encode(self.page_interval_ms, serializer);
+        <bool>::sse_encode(self.background_service, serializer);
     }
 }
 

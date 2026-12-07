@@ -202,6 +202,7 @@ pub struct DownloadSettingsDto {
     pub retry_attempts: u32,
     pub retry_base_ms: u32,
     pub page_interval_ms: u32,
+    pub background_service: bool,
 }
 
 /// Export settings shared with Flutter.
@@ -330,6 +331,7 @@ impl From<&m18c_infra::settings::Settings> for SettingsDto {
                 retry_attempts: settings.download.retry_attempts,
                 retry_base_ms: settings.download.retry_base_ms,
                 page_interval_ms: settings.download.page_interval_ms,
+                background_service: settings.download.background_service,
             },
             cache: CacheSettingsDto {
                 page_cache_max_mb: settings.cache.page_cache_max_mb,
@@ -373,6 +375,7 @@ fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
             retry_attempts: dto.download.retry_attempts,
             retry_base_ms: dto.download.retry_base_ms,
             page_interval_ms: dto.download.page_interval_ms,
+            background_service: dto.download.background_service,
         },
         cache: m18c_infra::settings::CacheSettings {
             page_cache_max_mb: dto.cache.page_cache_max_mb,

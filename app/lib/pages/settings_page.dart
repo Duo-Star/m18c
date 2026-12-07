@@ -567,6 +567,26 @@ class _SettingsPageState extends State<SettingsPage> {
                 immediate: true,
               ),
             ),
+            if (Platform.isAndroid)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.t('Background downloads', '后台下载')),
+                subtitle: Text(
+                  strings.t(
+                    'Keep downloading with a foreground notification when the app is in the background.',
+                    '应用进入后台后通过前台服务继续下载并显示通知。',
+                  ),
+                ),
+                value: _draft.download.backgroundService,
+                onChanged: (value) => _update(
+                  _draft.copyWith(
+                    download: _draft.download.copyWith(
+                      backgroundService: value,
+                    ),
+                  ),
+                  immediate: true,
+                ),
+              ),
           ],
         ),
         _Section(

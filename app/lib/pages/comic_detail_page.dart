@@ -1,5 +1,6 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/download/download_service.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -59,6 +60,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   Future<void> _downloadAll() async {
     final comic = _comic;
     if (comic == null) return;
+    await DownloadService.ensureNotificationPermission();
+    if (!mounted) return;
     setState(() => _queueing = true);
     try {
       final ids = await enqueueComicDownload(
@@ -96,6 +99,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     ComicDetailDto comic,
     ChapterDto chapter,
   ) async {
+    await DownloadService.ensureNotificationPermission();
+    if (!mounted) return;
     try {
       await enqueueChapterDownload(
         comicId: comic.id,
@@ -153,6 +158,8 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
 
   Future<void> _downloadSelected(ComicDetailDto comic) async {
     if (_selectedChapters.isEmpty) return;
+    await DownloadService.ensureNotificationPermission();
+    if (!mounted) return;
     setState(() => _queueing = true);
     try {
       final ids = await enqueueComicDownload(

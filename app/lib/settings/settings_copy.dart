@@ -39,6 +39,7 @@ extension DownloadSettingsCopy on DownloadSettingsDto {
     int? retryAttempts,
     int? retryBaseMs,
     int? pageIntervalMs,
+    bool? backgroundService,
   }) => DownloadSettingsDto(
     root: root ?? this.root,
     activeChapters: activeChapters ?? this.activeChapters,
@@ -47,6 +48,7 @@ extension DownloadSettingsCopy on DownloadSettingsDto {
     retryAttempts: retryAttempts ?? this.retryAttempts,
     retryBaseMs: retryBaseMs ?? this.retryBaseMs,
     pageIntervalMs: pageIntervalMs ?? this.pageIntervalMs,
+    backgroundService: backgroundService ?? this.backgroundService,
   );
 }
 

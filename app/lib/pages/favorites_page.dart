@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/download/download_service.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -157,6 +158,8 @@ class _FavoritesPageState extends State<FavoritesPage> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    await DownloadService.ensureNotificationPermission();
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
       final queued = await downloadAllFavorites(folderId: _folderId);

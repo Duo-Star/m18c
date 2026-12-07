@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/download/download_monitor.dart';
+import 'package:m18c/download/download_service.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/favorites_page.dart';
 import 'package:m18c/pages/downloads_page.dart';
@@ -25,6 +29,32 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settingsController.addListener(_syncDownloadService);
+    DownloadMonitor.instance.addListener(_syncDownloadService);
+    DownloadMonitor.instance.start();
+    _syncDownloadService();
+  }
+
+  @override
+  void dispose() {
+    widget.settingsController.removeListener(_syncDownloadService);
+    DownloadMonitor.instance.removeListener(_syncDownloadService);
+    super.dispose();
+  }
+
+  void _syncDownloadService() {
+    unawaited(
+      DownloadService.configure(
+        enabled:
+            widget.settingsController.settings.download.backgroundService,
+      ),
+    );
+    unawaited(DownloadService.sync(DownloadMonitor.instance.jobs));
+  }
 
   static const _destinations = <_Destination>[
     _Destination(

@@ -70,6 +70,8 @@ pub struct DownloadSettings {
     pub retry_attempts: u32,
     pub retry_base_ms: u32,
     pub page_interval_ms: u32,
+    /// Android foreground service for background downloads.
+    pub background_service: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +149,7 @@ impl Default for DownloadSettings {
             retry_attempts: 2,
             retry_base_ms: 300,
             page_interval_ms: 0,
+            background_service: true,
         }
     }
 }
@@ -377,6 +380,7 @@ mod tests {
         assert!(settings.download.auto_resume);
         assert_eq!(settings.download.retry_attempts, 2);
         assert_eq!(settings.download.page_interval_ms, 0);
+        assert!(settings.download.background_service);
         assert_eq!(settings.export.skip_mode, "ask");
         assert_eq!(settings.reader.mode, "auto");
         assert_eq!(settings.reader.direction, "ltr");

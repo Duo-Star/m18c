@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/download/download_monitor.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/selection_bar.dart';
@@ -15,7 +16,7 @@ class DownloadsPage extends StatefulWidget {
 }
 
 class _DownloadsPageState extends State<DownloadsPage> {
-  StreamSubscription<DownloadEventDto>? _subscription;
+  late final DownloadMonitor _monitor;
   List<DownloadJobDto> _jobs = const [];
   String? _error;
   bool _loading = true;
@@ -25,51 +26,33 @@ class _DownloadsPageState extends State<DownloadsPage> {
   @override
   void initState() {
     super.initState();
-    _load();
-    _subscription = downloadEvents().listen(
-      (event) {
-        if (!mounted) return;
-        setState(() {
-          _jobs = event.jobs;
-          _loading = false;
-          _error = null;
-          final alive = event.jobs.map((job) => job.id).toSet();
-          _selected.removeWhere((id) => !alive.contains(id));
-          if (_selected.isEmpty) _selecting = false;
-        });
-      },
-      onError: (Object error) {
-        if (!mounted) return;
-        setState(() {
-          _loading = false;
-          _error = error.toString();
-        });
-      },
-    );
+    _monitor = DownloadMonitor.instance;
+    _monitor.addListener(_syncFromMonitor);
+    _jobs = _monitor.jobs;
+    _loading = _monitor.loading;
+    _error = _monitor.error;
+    _monitor.start();
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
+    _monitor.removeListener(_syncFromMonitor);
     super.dispose();
   }
 
-  Future<void> _load() async {
-    try {
-      final jobs = await listDownloads();
-      if (!mounted) return;
-      setState(() {
-        _jobs = jobs;
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.toString();
-      });
-    }
+  void _syncFromMonitor() {
+    if (!mounted) return;
+    setState(() {
+      _jobs = _monitor.jobs;
+      _loading = _monitor.loading;
+      _error = _monitor.error;
+      final alive = _jobs.map((job) => job.id).toSet();
+      _selected.removeWhere((id) => !alive.contains(id));
+      if (_selected.isEmpty) _selecting = false;
+    });
   }
+
+  Future<void> _load() => _monitor.refresh();
 
   Future<void> _action(
     Future<bool> Function() action,
