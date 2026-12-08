@@ -29,8 +29,10 @@ toml = "1"
 
 [profile.release]
 strip = "symbols"
-lto = "thin"
+lto = "fat"
 codegen-units = 1
+panic = "abort"
+opt-level = "z"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
