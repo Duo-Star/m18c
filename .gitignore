@@ -12,5 +12,5 @@
 /data/
 /cache/
 
-# local secrets (never commit)
-/dev_doc/local-secrets.md
+# local docs and secrets (never commit)
+/dev_doc/
