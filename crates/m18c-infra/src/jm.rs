@@ -1024,6 +1024,11 @@ impl JmClient {
         ))
     }
 
+    /// Download cover bytes for offline display.
+    pub fn fetch_cover(&self, url: &str) -> Result<Vec<u8>, JmError> {
+        self.runtime.block_on(self.fetch_image_bytes(url))
+    }
+
     /// Fetch, decode and un-scramble one chapter page.
     pub fn get_page(&self, chapter_id: i64, filename: &str) -> Result<PageImage, JmError> {
         let scramble_id = self.scramble_id(chapter_id)?;

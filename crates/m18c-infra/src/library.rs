@@ -1,16 +1,25 @@
 //! Local library scanning and offline reading helpers.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::download::{ChapterManifest, ChapterManifestEntry, ComicManifest, DownloadManager};
 use crate::{JmError, settings, storage};
 
+/// Cover file kept next to a comic manifest for offline display.
+pub const LIBRARY_COVER: &str = "cover.jpg";
+
+const LIBRARY_INDEX: &str = "library.json";
+const LIBRARY_INDEX_VERSION: u32 = 1;
+
+static INDEX_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
 /// One downloaded comic.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryComic {
     pub comic_id: i64,
     pub name: String,
@@ -21,10 +30,12 @@ pub struct LibraryComic {
     pub bytes: u64,
     pub updated_at: u64,
     pub path: PathBuf,
+    #[serde(default)]
+    pub local_cover_path: Option<PathBuf>,
 }
 
 /// One chapter inside a downloaded comic.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LibraryChapter {
     pub chapter_id: i64,
     pub title: String,
@@ -233,12 +244,17 @@ pub fn scan_library() -> Result<Vec<LibraryComic>, JmError> {
 }
 
 /// Scan an explicit root. Missing or corrupt manifests are skipped.
+///
+/// Results are cached in `<root>/library.json`; unchanged comics are reused
+/// instead of walking every page file again.
 #[must_use]
 pub fn scan(root: &Path) -> Vec<LibraryComic> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
     };
 
+    let mut cached = read_index(root);
+    let mut index = Vec::new();
     let mut comics = Vec::new();
     for entry in entries.flatten() {
         let Ok(file_type) = entry.file_type() else {
@@ -247,9 +263,28 @@ pub fn scan(root: &Path) -> Vec<LibraryComic> {
         if !file_type.is_dir() {
             continue;
         }
-        if let Some(comic) = scan_comic(&entry.path()) {
-            comics.push(comic);
+        let path = entry.path();
+        let key = entry.file_name().to_string_lossy().to_string();
+        let signature = comic_signature(&path);
+        let comic = match signature.as_ref().and_then(|signature| {
+            cached
+                .remove(&key)
+                .filter(|cached| cached.signature == *signature)
+        }) {
+            Some(cached) => cached.comic,
+            None => match scan_comic(&path) {
+                Some(comic) => comic,
+                None => continue,
+            },
+        };
+        if let Some(signature) = signature {
+            index.push(LibraryIndexEntry {
+                key,
+                signature,
+                comic: comic.clone(),
+            });
         }
+        comics.push(comic);
     }
     comics.sort_by(|left, right| {
         right
@@ -257,7 +292,85 @@ pub fn scan(root: &Path) -> Vec<LibraryComic> {
             .cmp(&left.updated_at)
             .then_with(|| left.name.cmp(&right.name))
     });
+    write_index(root, &index);
     comics
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct LibraryIndex {
+    version: u32,
+    entries: Vec<LibraryIndexEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LibraryIndexEntry {
+    key: String,
+    signature: String,
+    comic: LibraryComic,
+}
+
+fn read_index(root: &Path) -> HashMap<String, LibraryIndexEntry> {
+    let path = root.join(LIBRARY_INDEX);
+    let Ok(bytes) = std::fs::read(&path) else {
+        return HashMap::new();
+    };
+    let Ok(index) = serde_json::from_slice::<LibraryIndex>(&bytes) else {
+        return HashMap::new();
+    };
+    if index.version != LIBRARY_INDEX_VERSION {
+        return HashMap::new();
+    }
+    index
+        .entries
+        .into_iter()
+        .map(|entry| (entry.key.clone(), entry))
+        .collect()
+}
+
+fn write_index(root: &Path, entries: &[LibraryIndexEntry]) {
+    let _guard = INDEX_WRITE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let index = LibraryIndex {
+        version: LIBRARY_INDEX_VERSION,
+        entries: entries.to_vec(),
+    };
+    let Ok(bytes) = serde_json::to_vec(&index) else {
+        return;
+    };
+    if let Err(err) = storage::write_atomic(&root.join(LIBRARY_INDEX), &bytes) {
+        tracing::warn!(%err, "failed to write library index");
+    }
+}
+
+/// Cheap signature of everything the scan output depends on.
+fn comic_signature(comic_dir: &Path) -> Option<String> {
+    let manifest_path = comic_dir.join("comic.json");
+    let manifest: ComicManifest = read_json(&manifest_path)?;
+    let mut signature = String::new();
+    for path in [comic_dir.to_path_buf(), manifest_path] {
+        if let Ok(meta) = std::fs::metadata(&path) {
+            signature.push_str(&format!("{}:{};", modified_nanos(&meta), meta.len()));
+        }
+    }
+    for chapter in &manifest.chapters {
+        let chapter_dir = comic_dir.join(chapter.id.to_string());
+        for path in [chapter_dir.clone(), chapter_dir.join("chapter.json")] {
+            if let Ok(meta) = std::fs::metadata(&path) {
+                signature.push_str(&format!("{}:{};", modified_nanos(&meta), meta.len()));
+            } else {
+                signature.push('-');
+            }
+        }
+    }
+    Some(signature)
+}
+
+fn modified_nanos(meta: &std::fs::Metadata) -> u128 {
+    meta.modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |duration| duration.as_nanos())
 }
 
 fn scan_comic(comic_dir: &Path) -> Option<LibraryComic> {
@@ -294,6 +407,7 @@ fn scan_comic(comic_dir: &Path) -> Option<LibraryComic> {
         bytes,
         updated_at: manifest.updated_at,
         path: comic_dir.to_path_buf(),
+        local_cover_path: Some(comic_dir.join(LIBRARY_COVER)).filter(|path| path.is_file()),
     })
 }
 
@@ -372,6 +486,30 @@ pub fn find_local_page(
     };
     let path = chapter_dir.join(format!("{:04}.{extension}", index + 1));
     path.is_file().then_some(path)
+}
+
+/// Path of the cached cover for one comic.
+#[must_use]
+pub fn cover_path(root: &Path, comic_id: i64) -> PathBuf {
+    root.join(comic_id.to_string()).join(LIBRARY_COVER)
+}
+
+/// Store cover bytes next to the comic manifest.
+pub fn save_cover(root: &Path, comic_id: i64, bytes: &[u8]) -> Result<PathBuf, JmError> {
+    let path = cover_path(root, comic_id);
+    let parent = path
+        .parent()
+        .ok_or_else(|| JmError::Storage("cover path has no parent".to_owned()))?;
+    std::fs::create_dir_all(parent).map_err(|err| JmError::Storage(err.to_string()))?;
+    storage::write_atomic(&path, bytes)?;
+    Ok(path)
+}
+
+/// Cover URL recorded in the comic manifest.
+#[must_use]
+pub fn comic_cover_url(root: &Path, comic_id: i64) -> Option<String> {
+    let manifest: ComicManifest = read_json(&root.join(comic_id.to_string()).join("comic.json"))?;
+    (!manifest.cover_url.is_empty()).then_some(manifest.cover_url)
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
@@ -487,6 +625,65 @@ mod tests {
         assert_eq!(comics[0].chapters[0].title, "Chapter from manifest");
         assert_eq!(comics[0].downloaded_pages, 1);
         assert!(comics[0].bytes >= 128);
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn scan_writes_index_and_invalidates_changed_manifests() {
+        let root = fixture("index");
+        let comic_dir = root.join("7");
+        let chapter_dir = comic_dir.join("8");
+        std::fs::create_dir_all(&chapter_dir).unwrap();
+        std::fs::write(chapter_dir.join("0001.jpg"), vec![0u8; 32]).unwrap();
+        let manifest = ComicManifest {
+            version: 1,
+            id: 7,
+            name: "Comic".to_owned(),
+            cover_url: "cover".to_owned(),
+            chapters: vec![ChapterManifestEntry {
+                id: 8,
+                title: "Chapter".to_owned(),
+                pages: 1,
+                downloaded: 1,
+                completed: true,
+                updated_at: 10,
+            }],
+            updated_at: 10,
+        };
+        write_json(&comic_dir.join("comic.json"), &manifest);
+        write_json(
+            &chapter_dir.join("chapter.json"),
+            &ChapterManifest {
+                version: 1,
+                comic_id: 7,
+                chapter_id: 8,
+                title: "Chapter".to_owned(),
+                pages: 1,
+                downloaded: 1,
+                completed: true,
+                images: vec!["00001.webp".to_owned()],
+                exports: Default::default(),
+                updated_at: 10,
+            },
+        );
+
+        let first = scan(&root);
+        assert_eq!(first.len(), 1);
+        assert!(root.join(LIBRARY_INDEX).is_file());
+
+        let second = scan(&root);
+        assert_eq!(second.len(), 1);
+        assert_eq!(second[0].name, "Comic");
+
+        let changed = ComicManifest {
+            name: "Comic renamed".to_owned(),
+            ..manifest
+        };
+        write_json(&comic_dir.join("comic.json"), &changed);
+        let third = scan(&root);
+        assert_eq!(third.len(), 1);
+        assert_eq!(third[0].name, "Comic renamed");
 
         let _ = std::fs::remove_dir_all(root);
     }

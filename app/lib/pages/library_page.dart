@@ -24,6 +24,8 @@ class LibraryPage extends StatefulWidget {
   State<LibraryPage> createState() => LibraryPageState();
 }
 
+enum _LibrarySort { updated, name, size }
+
 class LibraryPageState extends State<LibraryPage> {
   List<LibraryComicDto> _comics = const [];
   List<ReadingProgressDto> _history = const [];
@@ -33,6 +35,10 @@ class LibraryPageState extends State<LibraryPage> {
   int _tab = 0;
   bool _selecting = false;
   final _selectedChapters = <(int comicId, int chapterId)>{};
+  final _searchController = TextEditingController();
+  final _coverAttempts = <int>{};
+  String _query = '';
+  _LibrarySort _sort = _LibrarySort.updated;
 
   @override
   void initState() {
@@ -40,7 +46,70 @@ class LibraryPageState extends State<LibraryPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> refresh() => _load();
+
+  List<LibraryComicDto> get _visibleComics {
+    final query = _query.trim().toLowerCase();
+    final comics = query.isEmpty
+        ? List<LibraryComicDto>.of(_comics)
+        : _comics
+              .where(
+                (comic) =>
+                    comic.name.toLowerCase().contains(query) ||
+                    '${comic.comicId}'.contains(query),
+              )
+              .toList();
+    switch (_sort) {
+      case _LibrarySort.updated:
+        comics.sort((left, right) => right.updatedAt.compareTo(left.updatedAt));
+      case _LibrarySort.name:
+        comics.sort(
+          (left, right) =>
+              left.name.toLowerCase().compareTo(right.name.toLowerCase()),
+        );
+      case _LibrarySort.size:
+        comics.sort((left, right) => right.bytes.compareTo(left.bytes));
+    }
+    return comics;
+  }
+
+  String _sortLabel(AppStrings strings, _LibrarySort sort) => switch (sort) {
+    _LibrarySort.updated => strings.t('Updated', '更新时间'),
+    _LibrarySort.name => strings.t('Name', '名称'),
+    _LibrarySort.size => strings.t('Size', '大小'),
+  };
+
+  Future<void> _cacheCovers(List<LibraryComicDto> comics) async {
+    final missing = <int>[];
+    for (final comic in comics) {
+      final id = comic.comicId.toInt();
+      final hasCover = comic.localCoverPath?.isNotEmpty ?? false;
+      if (!hasCover &&
+          comic.coverUrl.isNotEmpty &&
+          !_coverAttempts.contains(id)) {
+        _coverAttempts.add(id);
+        missing.add(id);
+      }
+    }
+    if (missing.isEmpty) return;
+    try {
+      final covers = await cacheLibraryCovers(
+        comicIds: Int64List.fromList(missing),
+      );
+      if (!mounted || covers.isEmpty) return;
+      final refreshed = await scanLibrary();
+      if (!mounted) return;
+      setState(() => _comics = refreshed);
+    } catch (_) {
+      // Covers are a best-effort cache; the network may be unavailable.
+    }
+  }
 
   Future<void> _load() async {
     setState(() {
@@ -68,6 +137,7 @@ class LibraryPageState extends State<LibraryPage> {
         _history = history;
         _bookmarks = bookmarks;
       });
+      unawaited(_cacheCovers(comics));
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
@@ -85,6 +155,7 @@ class LibraryPageState extends State<LibraryPage> {
       ComicSurface.library,
       context,
     );
+    final comics = _visibleComics;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -111,8 +182,8 @@ class LibraryPageState extends State<LibraryPage> {
                                   '已下载的漫画会显示在这里。',
                                 )
                               : strings.t(
-                                  '${_comics.length} comic(s) · ${_formatBytes(_totalBytes)}',
-                                  '${_comics.length} 部漫画 · ${_formatBytes(_totalBytes)}',
+                                  '${comics.length} comic(s) · ${_formatBytes(_totalBytes)}',
+                                  '${comics.length} 部漫画 · ${_formatBytes(_totalBytes)}',
                                 ),
                         2 => strings.t(
                           '${_bookmarks.length} bookmark(s)',
@@ -146,6 +217,11 @@ class LibraryPageState extends State<LibraryPage> {
                 ),
                 onChanged: (value) =>
                     setColumns(widget.controller, ComicSurface.library, value),
+              ),
+              IconButton(
+                tooltip: strings.t('Check for updates', '检查更新'),
+                onPressed: _comics.isEmpty ? null : () => _checkUpdates(),
+                icon: const Icon(Icons.sync),
               ),
               IconButton(
                 tooltip: strings.t('Refresh', '刷新'),
@@ -185,6 +261,66 @@ class LibraryPageState extends State<LibraryPage> {
               if (_tab != 0) unawaited(_load());
             },
           ),
+          if (_tab == 0) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _query = value),
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: strings.t('Search library', '搜索本地库存'),
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: strings.t('Clear', '清除'),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                              icon: const Icon(Icons.close, size: 18),
+                            ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                PopupMenuButton<_LibrarySort>(
+                  tooltip: strings.t('Sort', '排序'),
+                  initialValue: _sort,
+                  onSelected: (value) => setState(() => _sort = value),
+                  itemBuilder: (context) => [
+                    for (final sort in _LibrarySort.values)
+                      PopupMenuItem(
+                        value: sort,
+                        child: Row(
+                          children: [
+                            Icon(
+                              _sort == sort
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(_sortLabel(strings, sort)),
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: Icon(Icons.sort),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (_tab == 0 && _selecting) ...[
             const SizedBox(height: 10),
             SelectionBar(
@@ -232,8 +368,20 @@ class LibraryPageState extends State<LibraryPage> {
           else if (_tab == 0)
             if (_comics.isEmpty)
               _EmptyLibrary(strings: strings)
+            else if (comics.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: Text(
+                    strings.t('No matching comics', '没有匹配的漫画'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              )
             else if (columns == 1)
-              for (final comic in _comics) ...[
+              for (final comic in comics) ...[
                 _LibraryComicCard(
                   comic: comic,
                   selecting: _selecting,
@@ -246,7 +394,7 @@ class LibraryPageState extends State<LibraryPage> {
               ]
             else
               _LibraryGrid(
-                comics: _comics,
+                comics: comics,
                 columns: columns,
                 onTap: _openComicDetail,
                 onMore: (comic) => _showComicMenu(context, comic),
@@ -259,6 +407,43 @@ class LibraryPageState extends State<LibraryPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _checkUpdates([LibraryComicDto? comic]) async {
+    final strings = AppStrings.of(context);
+    final ids = comic == null
+        ? [for (final item in _comics) item.comicId.toInt()]
+        : [comic.comicId.toInt()];
+    if (ids.isEmpty) return;
+    try {
+      final report = await _withBusy(
+        context,
+        () => checkLibraryUpdates(comicIds: Int64List.fromList(ids)),
+      );
+      if (!mounted) return;
+      final message = report.queuedChapters == 0
+          ? strings.t(
+              report.errors > 0
+                  ? 'Checked ${report.checked} comic(s); ${report.errors} failed.'
+                  : 'All comics are up to date.',
+              report.errors > 0
+                  ? '已检查 ${report.checked} 部漫画，${report.errors} 部失败。'
+                  : '所有漫画都是最新的。',
+            )
+          : strings.t(
+              'Queued ${report.queuedChapters} new chapter(s) in ${report.comics} comic(s).',
+              '已为 ${report.comics} 部漫画加入 ${report.queuedChapters} 个新章节。',
+            );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.t('Check failed: $error', '检查失败：$error')),
+        ),
+      );
+    }
   }
 
   void _openComicDetail(LibraryComicDto comic) {
@@ -306,6 +491,11 @@ class LibraryPageState extends State<LibraryPage> {
               onTap: () => Navigator.of(sheetContext).pop('detail'),
             ),
             ListTile(
+              leading: const Icon(Icons.sync),
+              title: Text(strings.t('Check for updates', '检查更新')),
+              onTap: () => Navigator.of(sheetContext).pop('update'),
+            ),
+            ListTile(
               leading: const Icon(Icons.archive_outlined),
               title: Text(strings.t('Export all CBZ', '全部导出 CBZ')),
               onTap: () => Navigator.of(sheetContext).pop('cbz'),
@@ -334,6 +524,8 @@ class LibraryPageState extends State<LibraryPage> {
     switch (action) {
       case 'detail':
         _openComicDetail(comic);
+      case 'update':
+        await _checkUpdates(comic);
       case 'cbz':
         await _exportWholeComic(comic, 'cbz');
       case 'pdf':
@@ -1080,14 +1272,7 @@ class _LibraryComicCard extends StatelessWidget {
           child: SizedBox(
             width: 44,
             height: 58,
-            child: comic.coverUrl.isEmpty
-                ? _CoverPlaceholder(scheme: scheme)
-                : FadeNetworkImage(
-                    comic.coverUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stack) =>
-                        _CoverPlaceholder(scheme: scheme),
-                  ),
+            child: _LibraryCover(comic: comic),
           ),
         ),
         title: Text(
@@ -1200,6 +1385,35 @@ class _LibraryComicCard extends StatelessWidget {
   }
 }
 
+class _LibraryCover extends StatelessWidget {
+  const _LibraryCover({required this.comic});
+
+  final LibraryComicDto comic;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final local = comic.localCoverPath;
+    Widget placeholder() => ColoredBox(
+      color: scheme.surfaceContainerHighest,
+      child: Icon(Icons.menu_book_outlined, color: scheme.onSurfaceVariant),
+    );
+    if (local != null && local.isNotEmpty) {
+      return FadeImage(
+        image: FileImage(File(local)),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stack) => placeholder(),
+      );
+    }
+    if (comic.coverUrl.isEmpty) return placeholder();
+    return FadeNetworkImage(
+      comic.coverUrl,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stack) => placeholder(),
+    );
+  }
+}
+
 class _LibraryGrid extends StatelessWidget {
   const _LibraryGrid({
     required this.comics,
@@ -1242,25 +1456,7 @@ class _LibraryGrid extends StatelessWidget {
                 Expanded(
                   child: SizedBox(
                     width: double.infinity,
-                    child: comic.coverUrl.isEmpty
-                        ? ColoredBox(
-                            color: scheme.surfaceContainerHighest,
-                            child: Icon(
-                              Icons.menu_book_outlined,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          )
-                        : FadeNetworkImage(
-                            comic.coverUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stack) => ColoredBox(
-                              color: scheme.surfaceContainerHighest,
-                              child: Icon(
-                                Icons.menu_book_outlined,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
+                    child: _LibraryCover(comic: comic),
                   ),
                 ),
                 Padding(
@@ -1295,24 +1491,6 @@ class _LibraryGrid extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _CoverPlaceholder extends StatelessWidget {
-  const _CoverPlaceholder({required this.scheme});
-
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: scheme.surfaceContainerHighest,
-      child: Icon(
-        Icons.menu_book_outlined,
-        color: scheme.onSurfaceVariant,
-        size: 22,
-      ),
     );
   }
 }

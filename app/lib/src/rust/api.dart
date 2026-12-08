@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `delete_report_dto`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -309,6 +309,15 @@ Future<String?> getLocalPagePath({
 /// Scan the configured download root for downloaded comics.
 Future<List<LibraryComicDto>> scanLibrary() =>
     RustLib.instance.api.crateApiScanLibrary();
+
+/// Find chapters that exist online but are missing locally, then queue them.
+Future<LibraryUpdateDto> checkLibraryUpdates({required Int64List comicIds}) =>
+    RustLib.instance.api.crateApiCheckLibraryUpdates(comicIds: comicIds);
+
+/// Download missing covers into `<download root>/<comic id>/cover.jpg`.
+Future<List<LibraryCoverDto>> cacheLibraryCovers({
+  required Int64List comicIds,
+}) => RustLib.instance.api.crateApiCacheLibraryCovers(comicIds: comicIds);
 
 /// Delete selected chapters from a downloaded comic.
 Future<DeleteReportDto> deleteLibraryChapters({
@@ -1027,6 +1036,7 @@ class LibraryComicDto {
   final BigInt bytes;
   final BigInt updatedAt;
   final String path;
+  final String? localCoverPath;
 
   const LibraryComicDto({
     required this.comicId,
@@ -1038,6 +1048,7 @@ class LibraryComicDto {
     required this.bytes,
     required this.updatedAt,
     required this.path,
+    this.localCoverPath,
   });
 
   @override
@@ -1050,7 +1061,8 @@ class LibraryComicDto {
       downloadedPages.hashCode ^
       bytes.hashCode ^
       updatedAt.hashCode ^
-      path.hashCode;
+      path.hashCode ^
+      localCoverPath.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1065,7 +1077,62 @@ class LibraryComicDto {
           downloadedPages == other.downloadedPages &&
           bytes == other.bytes &&
           updatedAt == other.updatedAt &&
+          path == other.path &&
+          localCoverPath == other.localCoverPath;
+}
+
+/// One cover written to the offline cache.
+class LibraryCoverDto {
+  final PlatformInt64 comicId;
+  final String path;
+
+  const LibraryCoverDto({required this.comicId, required this.path});
+
+  @override
+  int get hashCode => comicId.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryCoverDto &&
+          runtimeType == other.runtimeType &&
+          comicId == other.comicId &&
           path == other.path;
+}
+
+/// Result of checking downloaded comics for newly released chapters.
+class LibraryUpdateDto {
+  final int checked;
+  final int comics;
+  final int queuedChapters;
+  final int errors;
+
+  const LibraryUpdateDto({
+    required this.checked,
+    required this.comics,
+    required this.queuedChapters,
+    required this.errors,
+  });
+
+  static Future<LibraryUpdateDto> default_() =>
+      RustLib.instance.api.crateApiLibraryUpdateDtoDefault();
+
+  @override
+  int get hashCode =>
+      checked.hashCode ^
+      comics.hashCode ^
+      queuedChapters.hashCode ^
+      errors.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryUpdateDto &&
+          runtimeType == other.runtimeType &&
+          checked == other.checked &&
+          comics == other.comics &&
+          queuedChapters == other.queuedChapters &&
+          errors == other.errors;
 }
 
 /// Network settings shared with Flutter.

@@ -1,5 +1,6 @@
 //! Public bridge API consumed by Flutter through `flutter_rust_bridge`.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -309,6 +310,23 @@ pub struct LibraryComicDto {
     pub downloaded_pages: u32,
     pub bytes: u64,
     pub updated_at: u64,
+    pub path: String,
+    pub local_cover_path: Option<String>,
+}
+
+/// Result of checking downloaded comics for newly released chapters.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LibraryUpdateDto {
+    pub checked: u32,
+    pub comics: u32,
+    pub queued_chapters: u32,
+    pub errors: u32,
+}
+
+/// One cover written to the offline cache.
+#[derive(Debug, Clone)]
+pub struct LibraryCoverDto {
+    pub comic_id: i64,
     pub path: String,
 }
 
@@ -1074,6 +1092,102 @@ pub fn scan_library() -> anyhow::Result<Vec<LibraryComicDto>> {
     Ok(comics.into_iter().map(library_comic_dto).collect())
 }
 
+/// Find chapters that exist online but are missing locally, then queue them.
+pub fn check_library_updates(comic_ids: Vec<i64>) -> anyhow::Result<LibraryUpdateDto> {
+    let root = m18c_infra::settings::Settings::load()?.download_root()?;
+    let targets: HashSet<i64> = comic_ids.into_iter().filter(|id| *id > 0).collect();
+    let local = m18c_infra::library::scan(&root);
+    let client = client()?;
+    let manager = DownloadManager::global();
+    let mut report = LibraryUpdateDto::default();
+
+    for comic in local
+        .iter()
+        .filter(|comic| targets.is_empty() || targets.contains(&comic.comic_id))
+    {
+        report.checked = report.checked.saturating_add(1);
+        let detail = match client.get_comic(comic.comic_id) {
+            Ok(detail) => detail,
+            Err(_) => {
+                report.errors = report.errors.saturating_add(1);
+                continue;
+            }
+        };
+        let local_ids: HashSet<i64> = comic.chapters.iter().map(|ch| ch.chapter_id).collect();
+        let mut queued = 0u32;
+        for chapter in detail.chapters {
+            let chapter_id = chapter.id.get();
+            if local_ids.contains(&chapter_id) {
+                continue;
+            }
+            let request = ChapterDownloadRequest {
+                comic_id: comic.comic_id,
+                comic_name: detail.name.clone(),
+                cover_url: detail.cover_url.clone(),
+                chapter_id,
+                chapter_title: chapter.title,
+            };
+            match manager.enqueue(Arc::clone(&client), request, None) {
+                Ok(_) => queued = queued.saturating_add(1),
+                Err(_) => report.errors = report.errors.saturating_add(1),
+            }
+        }
+        if queued > 0 {
+            report.comics = report.comics.saturating_add(1);
+            report.queued_chapters = report.queued_chapters.saturating_add(queued);
+        }
+    }
+
+    Ok(report)
+}
+
+/// Download missing covers into `<download root>/<comic id>/cover.jpg`.
+pub fn cache_library_covers(comic_ids: Vec<i64>) -> anyhow::Result<Vec<LibraryCoverDto>> {
+    let root = m18c_infra::settings::Settings::load()?.download_root()?;
+    let mut seen = HashSet::new();
+    let mut covers = Vec::new();
+    let mut http: Option<Arc<JmClient>> = None;
+
+    for comic_id in comic_ids.into_iter().filter(|id| *id > 0) {
+        if !seen.insert(comic_id) {
+            continue;
+        }
+        let path = m18c_infra::library::cover_path(&root, comic_id);
+        if path.is_file() {
+            covers.push(LibraryCoverDto {
+                comic_id,
+                path: path.to_string_lossy().to_string(),
+            });
+            continue;
+        }
+        let Some(url) = m18c_infra::library::comic_cover_url(&root, comic_id) else {
+            continue;
+        };
+        let client = match http.as_ref() {
+            Some(client) => Arc::clone(client),
+            None => {
+                let created = client()?;
+                http = Some(Arc::clone(&created));
+                created
+            }
+        };
+        let Ok(bytes) = client.fetch_cover(&url) else {
+            continue;
+        };
+        if bytes.is_empty() {
+            continue;
+        }
+        if let Ok(path) = m18c_infra::library::save_cover(&root, comic_id, &bytes) {
+            covers.push(LibraryCoverDto {
+                comic_id,
+                path: path.to_string_lossy().to_string(),
+            });
+        }
+    }
+
+    Ok(covers)
+}
+
 /// Delete selected chapters from a downloaded comic.
 pub fn delete_library_chapters(
     comic_id: i64,
@@ -1111,6 +1225,9 @@ fn library_comic_dto(comic: m18c_infra::library::LibraryComic) -> LibraryComicDt
         bytes: comic.bytes,
         updated_at: comic.updated_at,
         path: comic.path.to_string_lossy().to_string(),
+        local_cover_path: comic
+            .local_cover_path
+            .map(|path| path.to_string_lossy().to_string()),
         chapters: comic
             .chapters
             .into_iter()

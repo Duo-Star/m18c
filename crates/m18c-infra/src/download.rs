@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::jm::JmClient;
-use crate::{JmError, page_cache, settings, storage};
+use crate::{JmError, library, page_cache, settings, storage};
 
 const DEFAULT_ACTIVE_CHAPTERS: usize = 2;
 const DEFAULT_PAGE_WORKERS: usize = 4;
@@ -33,6 +33,7 @@ const PAUSE_POLL_INTERVAL: Duration = Duration::from_millis(120);
 const PERSIST_INTERVAL_MS: u64 = 750;
 
 static MANIFEST_LOCK: Mutex<()> = Mutex::new(());
+static COVER_LOCK: Mutex<()> = Mutex::new(());
 static MANAGER: OnceLock<DownloadManager> = OnceLock::new();
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -930,6 +931,10 @@ fn run_job(inner: &Arc<ManagerInner>, job: &JobInner, page_workers: usize) {
     job.update(|info| info.status = DownloadStatus::Running);
     persist_state(inner);
 
+    if let Some(comic_dir) = request.output_dir.parent() {
+        cache_cover(job, comic_dir, &request.cover_url);
+    }
+
     let chapter = match job.client.get_chapter(request.chapter_id) {
         Ok(chapter) => chapter,
         Err(err) => {
@@ -1081,6 +1086,34 @@ fn run_job(inner: &Arc<ManagerInner>, job: &JobInner, page_workers: usize) {
         },
     );
     persist_state(inner);
+}
+
+fn cache_cover(job: &JobInner, comic_dir: &Path, cover_url: &str) {
+    if cover_url.is_empty() {
+        return;
+    }
+    let path = comic_dir.join(library::LIBRARY_COVER);
+    if path.is_file() {
+        return;
+    }
+    let Some(bytes) = job
+        .client
+        .fetch_cover(cover_url)
+        .map_err(|err| tracing::warn!(%err, "failed to fetch cover"))
+        .ok()
+    else {
+        return;
+    };
+    if bytes.is_empty() {
+        return;
+    }
+    let _guard = lock(&COVER_LOCK);
+    if path.is_file() {
+        return;
+    }
+    if let Err(err) = storage::write_atomic(&path, &bytes) {
+        tracing::warn!(%err, "failed to cache cover");
+    }
 }
 
 fn finish(job: &JobInner, error: Option<String>) {

@@ -115,6 +115,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LibraryComicDto dco_decode_library_comic_dto(dynamic raw);
 
   @protected
+  LibraryCoverDto dco_decode_library_cover_dto(dynamic raw);
+
+  @protected
+  LibraryUpdateDto dco_decode_library_update_dto(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -140,6 +146,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LibraryComicDto> dco_decode_list_library_comic_dto(dynamic raw);
+
+  @protected
+  List<LibraryCoverDto> dco_decode_list_library_cover_dto(dynamic raw);
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -347,6 +356,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LibraryComicDto sse_decode_library_comic_dto(SseDeserializer deserializer);
 
   @protected
+  LibraryCoverDto sse_decode_library_cover_dto(SseDeserializer deserializer);
+
+  @protected
+  LibraryUpdateDto sse_decode_library_update_dto(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
@@ -382,6 +397,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LibraryComicDto> sse_decode_list_library_comic_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryCoverDto> sse_decode_list_library_cover_dto(
     SseDeserializer deserializer,
   );
 
@@ -664,6 +684,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_library_cover_dto(
+    LibraryCoverDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_update_dto(
+    LibraryUpdateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
@@ -711,6 +743,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_library_comic_dto(
     List<LibraryComicDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_cover_dto(
+    List<LibraryCoverDto> self,
     SseSerializer serializer,
   );
 
