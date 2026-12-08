@@ -66,6 +66,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   bool _loading = true;
   bool _chromeVisible = true;
   int _currentPage = 0;
+  bool _doublePage = false;
   bool _openingNext = false;
   String? _appliedBackground;
 
@@ -138,7 +139,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       if (start > 0 && _mode == ReaderMode.paged) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (_pageController.hasClients) {
-            _pageController.jumpToPage(start);
+            _pageController.jumpToPage(_doublePage ? start ~/ 2 : start);
           }
         });
       }
@@ -349,8 +350,10 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   int _decodeWidth(BuildContext context, ReaderMode mode) {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    final doublePage = useDoublePage(mode, size);
+    final width = doublePage ? size.width / 2 : size.width;
     final factor = mode == ReaderMode.vertical ? 1.0 : 1.5;
-    return (size.width * dpr * factor).round();
+    return (width * dpr * factor).round();
   }
 
   void _prefetch(int index) {
@@ -513,17 +516,17 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.space ||
         key == LogicalKeyboardKey.pageDown) {
-      if (_currentPage >= (_chapter?.images.length ?? 1) - 1) {
+      if (_atLastPage) {
         unawaited(_openNextChapter());
       } else {
-        _goToPage(_currentPage + 1);
+        _goToPage(_currentPage + _pageStep);
       }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.pageUp) {
-      _goToPage(_currentPage - 1);
+      _goToPage(_currentPage - _pageStep);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -532,18 +535,36 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || _mode != ReaderMode.paged) return;
     if (event.scrollDelta.dy > 0) {
-      _goToPage(_currentPage + 1);
+      _goToPage(_currentPage + _pageStep);
     } else if (event.scrollDelta.dy < 0) {
-      _goToPage(_currentPage - 1);
+      _goToPage(_currentPage - _pageStep);
     }
   }
 
   void _onPageChanged(int index) {
-    setState(() => _currentPage = index);
-    _prefetchRange(index, index + 1);
-    _cancelOutsideRange(index, index + 1);
+    final first = _doublePage ? index * 2 : index;
+    setState(() => _currentPage = first);
+    _prefetchRange(first, first + 3);
+    _cancelOutsideRange(first, first + 1);
     _scheduleSave();
     _scheduleHideChrome();
+  }
+
+  bool get _atLastPage {
+    final total = _chapter?.images.length ?? 1;
+    return _doublePage ? _currentPage + 2 >= total : _currentPage >= total - 1;
+  }
+
+  int get _pageStep => _doublePage ? 2 : 1;
+
+  String get _pageLabel {
+    final chapter = _chapter;
+    if (chapter == null) return '';
+    final total = chapter.images.length;
+    if (!_doublePage) return '${_currentPage + 1} / $total';
+    final start = _currentPage + 1;
+    final end = math.min(_currentPage + 2, total);
+    return start == end ? '$start / $total' : '$start-$end / $total';
   }
 
   void _handleTapZone(ReaderTapZone zone) {
@@ -551,9 +572,9 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       case ReaderTapZone.center:
         _toggleChrome();
       case ReaderTapZone.previous:
-        _goToPage(_currentPage - 1);
+        _goToPage(_currentPage - _pageStep);
       case ReaderTapZone.next:
-        _goToPage(_currentPage + 1);
+        _goToPage(_currentPage + _pageStep);
     }
   }
 
@@ -621,18 +642,20 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       return;
     }
 
-    if (target == _currentPage) return;
+    final spread = _doublePage ? target ~/ 2 : target;
+    final currentSpread = _doublePage ? _currentPage ~/ 2 : _currentPage;
+    if (spread == currentSpread) return;
 
     // Animate only adjacent pages. A far seek should jump directly instead of
     // scrolling through every page, which would trigger dozens of image loads.
-    if ((target - _currentPage).abs() <= 1) {
+    if ((spread - currentSpread).abs() <= 1) {
       _pageController.animateToPage(
-        target,
+        spread,
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOut,
       );
     } else {
-      _pageController.jumpToPage(target);
+      _pageController.jumpToPage(spread);
     }
   }
 
@@ -667,7 +690,9 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       );
     }
 
-    final mode = resolveReaderMode(_reader, MediaQuery.sizeOf(context).width);
+    final size = MediaQuery.sizeOf(context);
+    final mode = resolveReaderMode(_reader, size.width);
+    final doublePage = useDoublePage(mode, size);
     if (!_modeReady || mode != _mode) {
       final wasReady = _modeReady;
       _mode = mode;
@@ -675,10 +700,23 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       if (wasReady && mode == ReaderMode.paged) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _pageController.hasClients) {
-            _pageController.jumpToPage(_currentPage);
+            _pageController.jumpToPage(
+              doublePage ? _currentPage ~/ 2 : _currentPage,
+            );
           }
         });
       }
+    }
+    if (doublePage != _doublePage) {
+      _doublePage = doublePage;
+      if (doublePage && _currentPage.isOdd) _currentPage -= 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageController.hasClients) {
+          _pageController.jumpToPage(
+            _doublePage ? _currentPage ~/ 2 : _currentPage,
+          );
+        }
+      });
     }
 
     final title =
@@ -698,7 +736,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
                   onNotification: (notification) {
                     if (notification is OverscrollNotification &&
                         notification.overscroll > 0 &&
-                        _currentPage >= (_chapter?.images.length ?? 1) - 1) {
+                        _atLastPage) {
                       unawaited(_openNextChapter());
                     }
                     return false;
@@ -764,7 +802,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
                             Padding(
                               padding: const EdgeInsets.only(right: 8),
                               child: Text(
-                                '${_currentPage + 1} / ${_chapter!.images.length}',
+                                _pageLabel,
                                 style: TextStyle(color: palette.secondary),
                               ),
                             ),
@@ -930,6 +968,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       onPageChanged: _onPageChanged,
       onTapZone: _handleTapZone,
       onRetry: _retryPage,
+      doublePage: _doublePage,
     );
   }
 }

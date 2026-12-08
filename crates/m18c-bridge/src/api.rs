@@ -37,6 +37,13 @@ pub struct SearchPageDto {
     pub comics: Vec<SearchComicDto>,
 }
 
+/// One page of a discovery feed (rankings or serialization updates).
+#[derive(Debug, Clone)]
+pub struct ComicFeedPageDto {
+    pub total: i64,
+    pub comics: Vec<SearchComicDto>,
+}
+
 /// One chapter in the Flutter detail page.
 #[derive(Debug, Clone)]
 pub struct ChapterDto {
@@ -676,6 +683,24 @@ pub fn latest_comics(page: u32) -> anyhow::Result<Vec<SearchComicDto>> {
         .into_iter()
         .map(search_comic_dto)
         .collect())
+}
+
+/// Day/week/month rankings. `period` is `day`, `week` or `month`.
+pub fn ranking_comics(period: String, page: u32) -> anyhow::Result<ComicFeedPageDto> {
+    let result = client()?.ranking_comics(&period, page)?;
+    Ok(ComicFeedPageDto {
+        total: result.total,
+        comics: result.comics.into_iter().map(search_comic_dto).collect(),
+    })
+}
+
+/// Weekday serialization updates. `date` is 0 (all) or 1..=7 (Mon..Sun).
+pub fn serialization_comics(date: u32, page: u32) -> anyhow::Result<ComicFeedPageDto> {
+    let result = client()?.serialization_comics(date, page)?;
+    Ok(ComicFeedPageDto {
+        total: result.total,
+        comics: result.comics.into_iter().map(search_comic_dto).collect(),
+    })
 }
 
 /// More albums from one home promote shelf.

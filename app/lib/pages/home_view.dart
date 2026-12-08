@@ -3,6 +3,8 @@ import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/pages/promote_list_page.dart';
+import 'package:m18c/pages/ranking_page.dart';
+import 'package:m18c/pages/serialization_page.dart';
 import 'package:m18c/settings/layout_settings.dart';
 import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -168,6 +170,38 @@ class _HomeViewState extends State<HomeView> {
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: widget.onWeeklyTap,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(Icons.leaderboard_outlined, color: scheme.primary),
+              title: Text(strings.t('Rankings', '排行榜')),
+              subtitle: Text(
+                strings.t('Day, week and month rankings', '日榜 / 周榜 / 月榜'),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const RankingPage()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(Icons.update, color: scheme.primary),
+              title: Text(strings.t('Serialization', '连载更新')),
+              subtitle: Text(
+                strings.t('Browse updates by weekday', '按星期浏览连载更新'),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SerializationPage(),
+                ),
+              ),
             ),
           ),
           if (_error != null) ...[

@@ -22,6 +22,13 @@ ReaderMode resolveReaderMode(ReaderSettingsDto settings, double width) {
   };
 }
 
+/// Wide landscape windows can show two pages side by side in paged mode.
+bool useDoublePage(ReaderMode mode, Size size) {
+  return mode == ReaderMode.paged &&
+      size.width >= 900 &&
+      size.width >= size.height;
+}
+
 /// Reader colors derived from the background preference.
 class ReaderPalette {
   const ReaderPalette({

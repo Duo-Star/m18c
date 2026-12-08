@@ -20,9 +20,12 @@ class ReaderPagedPage extends StatefulWidget {
     required this.doubleTapZoom,
     required this.onTapZone,
     required this.onRetry,
+    this.secondaryFuture,
+    this.onSecondaryRetry,
   });
 
   final Future<String> future;
+  final Future<String>? secondaryFuture;
   final int decodeWidth;
   final ReaderPalette palette;
   final bool active;
@@ -31,6 +34,7 @@ class ReaderPagedPage extends StatefulWidget {
   final bool doubleTapZoom;
   final ValueChanged<ReaderTapZone> onTapZone;
   final VoidCallback onRetry;
+  final VoidCallback? onSecondaryRetry;
 
   @override
   State<ReaderPagedPage> createState() => _ReaderPagedPageState();
@@ -110,8 +114,51 @@ class _ReaderPagedPageState extends State<ReaderPagedPage> {
     _transform.value = matrix;
   }
 
+  Widget _page(Future<String> future, VoidCallback onRetry) {
+    return FutureBuilder<String>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return _ReaderLoading(palette: widget.palette);
+        }
+        final path = snapshot.data;
+        if (snapshot.hasError || path == null) {
+          return _ReaderError(palette: widget.palette, onRetry: onRetry);
+        }
+        return _ReaderImage(
+          path: path,
+          decodeWidth: widget.decodeWidth,
+          fit: BoxFit.contain,
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final secondary = widget.secondaryFuture;
+    final content = secondary == null
+        ? _page(widget.future, widget.onRetry)
+        : Row(
+            children: [
+              Expanded(
+                child: _page(
+                  widget.rtl ? secondary : widget.future,
+                  widget.rtl
+                      ? (widget.onSecondaryRetry ?? widget.onRetry)
+                      : widget.onRetry,
+                ),
+              ),
+              Expanded(
+                child: _page(
+                  widget.rtl ? widget.future : secondary,
+                  widget.rtl
+                      ? widget.onRetry
+                      : (widget.onSecondaryRetry ?? widget.onRetry),
+                ),
+              ),
+            ],
+          );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: _handleTapUp,
@@ -124,28 +171,7 @@ class _ReaderPagedPageState extends State<ReaderPagedPage> {
         minScale: 1,
         maxScale: 4,
         clipBehavior: Clip.none,
-        child: SizedBox.expand(
-          child: FutureBuilder<String>(
-            future: widget.future,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return _ReaderLoading(palette: widget.palette);
-              }
-              final path = snapshot.data;
-              if (snapshot.hasError || path == null) {
-                return _ReaderError(
-                  palette: widget.palette,
-                  onRetry: widget.onRetry,
-                );
-              }
-              return _ReaderImage(
-                path: path,
-                decodeWidth: widget.decodeWidth,
-                fit: BoxFit.contain,
-              );
-            },
-          ),
-        ),
+        child: SizedBox.expand(child: content),
       ),
     );
   }

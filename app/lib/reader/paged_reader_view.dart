@@ -16,6 +16,7 @@ class PagedReaderView extends StatelessWidget {
     required this.onPageChanged,
     required this.onTapZone,
     required this.onRetry,
+    this.doublePage = false,
   });
 
   final ReaderChapterDto chapter;
@@ -28,27 +29,40 @@ class PagedReaderView extends StatelessWidget {
   final ValueChanged<int> onPageChanged;
   final ValueChanged<ReaderTapZone> onTapZone;
   final ValueChanged<int> onRetry;
+  final bool doublePage;
 
   @override
   Widget build(BuildContext context) {
     final rtl = settings.direction == 'rtl';
+    final itemCount = doublePage
+        ? (chapter.images.length + 1) ~/ 2
+        : chapter.images.length;
     return PageView.builder(
       controller: controller,
       reverse: rtl,
-      itemCount: chapter.images.length,
+      itemCount: itemCount,
       onPageChanged: onPageChanged,
-      itemBuilder: (context, index) => ReaderPagedPage(
-        key: ValueKey(index),
-        future: pagePath(index),
-        decodeWidth: decodeWidth,
-        palette: palette,
-        active: index == currentPage,
-        rtl: rtl,
-        tapZones: settings.tapZones,
-        doubleTapZoom: settings.doubleTapZoom,
-        onTapZone: onTapZone,
-        onRetry: () => onRetry(index),
-      ),
+      itemBuilder: (context, index) {
+        final first = doublePage ? index * 2 : index;
+        final second = doublePage && first + 1 < chapter.images.length
+            ? first + 1
+            : null;
+        return ReaderPagedPage(
+          key: ValueKey(index),
+          future: pagePath(first),
+          secondaryFuture: second == null ? null : pagePath(second),
+          decodeWidth: decodeWidth,
+          palette: palette,
+          active:
+              first == currentPage || (second != null && second == currentPage),
+          rtl: rtl,
+          tapZones: settings.tapZones,
+          doubleTapZoom: settings.doubleTapZoom,
+          onTapZone: onTapZone,
+          onRetry: () => onRetry(first),
+          onSecondaryRetry: second == null ? null : () => onRetry(second),
+        );
+      },
     );
   }
 }

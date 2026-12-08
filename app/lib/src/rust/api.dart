@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `delete_report_dto`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -83,6 +83,18 @@ Future<List<PromoteSectionDto>> promoteHome() =>
 /// Public latest album list.
 Future<List<SearchComicDto>> latestComics({required int page}) =>
     RustLib.instance.api.crateApiLatestComics(page: page);
+
+/// Day/week/month rankings. `period` is `day`, `week` or `month`.
+Future<ComicFeedPageDto> rankingComics({
+  required String period,
+  required int page,
+}) => RustLib.instance.api.crateApiRankingComics(period: period, page: page);
+
+/// Weekday serialization updates. `date` is 0 (all) or 1..=7 (Mon..Sun).
+Future<ComicFeedPageDto> serializationComics({
+  required int date,
+  required int page,
+}) => RustLib.instance.api.crateApiSerializationComics(date: date, page: page);
 
 /// More albums from one home promote shelf.
 Future<PromotePageDto> promoteList({
@@ -612,6 +624,25 @@ class ComicExportDto {
           runtimeType == other.runtimeType &&
           reports == other.reports &&
           failures == other.failures;
+}
+
+/// One page of a discovery feed (rankings or serialization updates).
+class ComicFeedPageDto {
+  final PlatformInt64 total;
+  final List<SearchComicDto> comics;
+
+  const ComicFeedPageDto({required this.total, required this.comics});
+
+  @override
+  int get hashCode => total.hashCode ^ comics.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComicFeedPageDto &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          comics == other.comics;
 }
 
 /// Result of deleting local library content.

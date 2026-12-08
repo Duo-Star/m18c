@@ -162,6 +162,20 @@ pub struct WeeklyPage {
     pub comics: Vec<SearchComic>,
 }
 
+/// One page of the day/week/month ranking feed.
+#[derive(Debug, Clone)]
+pub struct RankingPage {
+    pub total: i64,
+    pub comics: Vec<SearchComic>,
+}
+
+/// One page of the weekday serialization feed.
+#[derive(Debug, Clone)]
+pub struct SerializationPage {
+    pub total: i64,
+    pub comics: Vec<SearchComic>,
+}
+
 /// One home recommendation shelf from `/promote`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromoteSection {
@@ -315,6 +329,22 @@ struct PromoteSectionResp {
     kind: String,
     #[serde(default)]
     content: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RankingResp {
+    #[serde(default, deserialize_with = "string_or_i64")]
+    total: i64,
+    #[serde(default)]
+    content: Vec<SearchItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SerializationResp {
+    #[serde(default, deserialize_with = "string_or_i64")]
+    total: i64,
+    #[serde(default)]
+    list: Vec<SearchItem>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -750,6 +780,16 @@ impl JmClient {
         self.runtime.block_on(self.latest_comics_async(page))
     }
 
+    /// Day/week/month ranking. `period` is `day`, `week` or `month`.
+    pub fn ranking_comics(&self, period: &str, page: u32) -> Result<RankingPage, JmError> {
+        self.runtime.block_on(self.ranking_async(period, page))
+    }
+
+    /// Weekday serialization feed. `date` is 0 (all) or 1..=7 (Mon..Sun).
+    pub fn serialization_comics(&self, date: u32, page: u32) -> Result<SerializationPage, JmError> {
+        self.runtime.block_on(self.serialization_async(date, page))
+    }
+
     /// More albums from one home promote shelf.
     pub fn promote_list(&self, section_id: &str, page: u32) -> Result<PromotePage, JmError> {
         self.runtime
@@ -821,6 +861,99 @@ impl JmClient {
                 }
                 Err(err) => {
                     tracing::warn!(%mirror, error = %err, "latest mirror failed");
+                    last_error = Some(err);
+                }
+            }
+        }
+        Err(last_error.map_or_else(
+            || JmError::InvalidResponse("no mirrors configured".to_owned()),
+            |err| JmError::AllMirrorsFailed(Box::new(err)),
+        ))
+    }
+
+    async fn ranking_async(&self, period: &str, page: u32) -> Result<RankingPage, JmError> {
+        let order = match period {
+            "day" => "mv_t",
+            "week" => "mv_w",
+            "month" => "mv_m",
+            other => {
+                return Err(JmError::InvalidResponse(format!(
+                    "unknown ranking period: {other}"
+                )));
+            }
+        };
+        let query = [
+            ("page", page.max(1).to_string()),
+            ("order", String::new()),
+            ("c", "0".to_owned()),
+            ("o", order.to_owned()),
+        ];
+        let mut last_error = None;
+        for mirror in self.candidates() {
+            match self
+                .get_decrypted(&mirror, "/categories/filter", &query)
+                .await
+            {
+                Ok(text) => {
+                    let data: RankingResp = serde_json::from_str(&text).map_err(|err| {
+                        JmError::InvalidResponse(format!(
+                            "ranking data is invalid: {err}; data={}",
+                            truncate(&text, 200)
+                        ))
+                    })?;
+                    self.remember_mirror(&mirror);
+                    return Ok(RankingPage {
+                        total: data.total,
+                        comics: data
+                            .content
+                            .into_iter()
+                            .filter_map(search_comic_from_item)
+                            .collect(),
+                    });
+                }
+                Err(err) => {
+                    tracing::warn!(%mirror, error = %err, "ranking mirror failed");
+                    last_error = Some(err);
+                }
+            }
+        }
+        Err(last_error.map_or_else(
+            || JmError::InvalidResponse("no mirrors configured".to_owned()),
+            |err| JmError::AllMirrorsFailed(Box::new(err)),
+        ))
+    }
+
+    async fn serialization_async(
+        &self,
+        date: u32,
+        page: u32,
+    ) -> Result<SerializationPage, JmError> {
+        let query = [
+            ("page", page.max(1).to_string()),
+            ("date", date.min(7).to_string()),
+        ];
+        let mut last_error = None;
+        for mirror in self.candidates() {
+            match self.get_decrypted(&mirror, "/serialization", &query).await {
+                Ok(text) => {
+                    let data: SerializationResp = serde_json::from_str(&text).map_err(|err| {
+                        JmError::InvalidResponse(format!(
+                            "serialization data is invalid: {err}; data={}",
+                            truncate(&text, 200)
+                        ))
+                    })?;
+                    self.remember_mirror(&mirror);
+                    return Ok(SerializationPage {
+                        total: data.total,
+                        comics: data
+                            .list
+                            .into_iter()
+                            .filter_map(search_comic_from_item)
+                            .collect(),
+                    });
+                }
+                Err(err) => {
+                    tracing::warn!(%mirror, error = %err, "serialization mirror failed");
                     last_error = Some(err);
                 }
             }
