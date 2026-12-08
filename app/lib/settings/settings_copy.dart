@@ -70,6 +70,7 @@ extension ReaderSettingsCopy on ReaderSettingsDto {
     bool? tapZones,
     bool? doubleTapZoom,
     bool? keepScreenOn,
+    bool? autoNext,
   }) => ReaderSettingsDto(
     mode: mode ?? this.mode,
     direction: direction ?? this.direction,
@@ -77,6 +78,7 @@ extension ReaderSettingsCopy on ReaderSettingsDto {
     tapZones: tapZones ?? this.tapZones,
     doubleTapZoom: doubleTapZoom ?? this.doubleTapZoom,
     keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+    autoNext: autoNext ?? this.autoNext,
   );
 }
 

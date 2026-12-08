@@ -101,6 +101,7 @@ pub struct ReaderSettings {
     pub tap_zones: bool,
     pub double_tap_zoom: bool,
     pub keep_screen_on: bool,
+    pub auto_next: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,6 +199,7 @@ impl Default for ReaderSettings {
             tap_zones: true,
             double_tap_zoom: true,
             keep_screen_on: true,
+            auto_next: true,
         }
     }
 }
@@ -426,6 +428,7 @@ mod tests {
         assert!(settings.reader.tap_zones);
         assert!(settings.reader.double_tap_zoom);
         assert!(settings.reader.keep_screen_on);
+        assert!(settings.reader.auto_next);
         assert_eq!(settings.layout.home, 0);
         assert_eq!(settings.layout.favorites, 0);
         assert_eq!(settings.layout.library, 1);

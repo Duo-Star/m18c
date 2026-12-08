@@ -8,7 +8,7 @@ import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `delete_report_dto`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -81,8 +81,15 @@ Future<List<PromoteSectionDto>> promoteHome() =>
     RustLib.instance.api.crateApiPromoteHome();
 
 /// Public latest album list.
-Future<List<SearchComicDto>> latestComics() =>
-    RustLib.instance.api.crateApiLatestComics();
+Future<List<SearchComicDto>> latestComics({required int page}) =>
+    RustLib.instance.api.crateApiLatestComics(page: page);
+
+/// More albums from one home promote shelf.
+Future<PromotePageDto> promoteList({
+  required String sectionId,
+  required int page,
+}) =>
+    RustLib.instance.api.crateApiPromoteList(sectionId: sectionId, page: page);
 
 /// Enqueue every downloaded-missing chapter from the account favorites.
 ///
@@ -206,6 +213,41 @@ Future<bool> removeReadingHistory({
   comicId: comicId,
   chapterId: chapterId,
 );
+
+/// Add or refresh a local bookmark.
+Future<void> addBookmark({
+  required PlatformInt64 comicId,
+  required PlatformInt64 chapterId,
+  required int page,
+  required String comicName,
+  required String chapterTitle,
+  required String coverUrl,
+}) => RustLib.instance.api.crateApiAddBookmark(
+  comicId: comicId,
+  chapterId: chapterId,
+  page: page,
+  comicName: comicName,
+  chapterTitle: chapterTitle,
+  coverUrl: coverUrl,
+);
+
+/// List local bookmarks, newest first.
+Future<List<BookmarkDto>> listBookmarks() =>
+    RustLib.instance.api.crateApiListBookmarks();
+
+/// Remove one local bookmark.
+Future<bool> removeBookmark({
+  required PlatformInt64 comicId,
+  required PlatformInt64 chapterId,
+  required int page,
+}) => RustLib.instance.api.crateApiRemoveBookmark(
+  comicId: comicId,
+  chapterId: chapterId,
+  page: page,
+);
+
+/// Remove all local bookmarks.
+Future<void> clearBookmarks() => RustLib.instance.api.crateApiClearBookmarks();
 
 /// Record a comic detail visit in reading history.
 Future<void> recordComicView({
@@ -386,6 +428,50 @@ Stream<DownloadEventDto> downloadEvents() =>
 /// cancellation behavior before the real download engine lands.
 Stream<DemoProgress> demoProgress({required int total}) =>
     RustLib.instance.api.crateApiDemoProgress(total: total);
+
+/// One local bookmark.
+class BookmarkDto {
+  final PlatformInt64 comicId;
+  final PlatformInt64 chapterId;
+  final int page;
+  final String comicName;
+  final String chapterTitle;
+  final String coverUrl;
+  final BigInt createdAt;
+
+  const BookmarkDto({
+    required this.comicId,
+    required this.chapterId,
+    required this.page,
+    required this.comicName,
+    required this.chapterTitle,
+    required this.coverUrl,
+    required this.createdAt,
+  });
+
+  @override
+  int get hashCode =>
+      comicId.hashCode ^
+      chapterId.hashCode ^
+      page.hashCode ^
+      comicName.hashCode ^
+      chapterTitle.hashCode ^
+      coverUrl.hashCode ^
+      createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BookmarkDto &&
+          runtimeType == other.runtimeType &&
+          comicId == other.comicId &&
+          chapterId == other.chapterId &&
+          page == other.page &&
+          comicName == other.comicName &&
+          chapterTitle == other.chapterTitle &&
+          coverUrl == other.coverUrl &&
+          createdAt == other.createdAt;
+}
 
 /// Cache settings shared with Flutter.
 class CacheSettingsDto {
@@ -1037,6 +1123,24 @@ class PageImageDto {
           mime == other.mime;
 }
 
+class PromotePageDto {
+  final PlatformInt64 total;
+  final List<SearchComicDto> comics;
+
+  const PromotePageDto({required this.total, required this.comics});
+
+  @override
+  int get hashCode => total.hashCode ^ comics.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PromotePageDto &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          comics == other.comics;
+}
+
 /// One home recommendation shelf.
 class PromoteSectionDto {
   final String id;
@@ -1099,6 +1203,7 @@ class ReaderSettingsDto {
   final bool tapZones;
   final bool doubleTapZoom;
   final bool keepScreenOn;
+  final bool autoNext;
 
   const ReaderSettingsDto({
     required this.mode,
@@ -1107,6 +1212,7 @@ class ReaderSettingsDto {
     required this.tapZones,
     required this.doubleTapZoom,
     required this.keepScreenOn,
+    required this.autoNext,
   });
 
   @override
@@ -1116,7 +1222,8 @@ class ReaderSettingsDto {
       background.hashCode ^
       tapZones.hashCode ^
       doubleTapZoom.hashCode ^
-      keepScreenOn.hashCode;
+      keepScreenOn.hashCode ^
+      autoNext.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1128,7 +1235,8 @@ class ReaderSettingsDto {
           background == other.background &&
           tapZones == other.tapZones &&
           doubleTapZoom == other.doubleTapZoom &&
-          keepScreenOn == other.keepScreenOn;
+          keepScreenOn == other.keepScreenOn &&
+          autoNext == other.autoNext;
 }
 
 /// Reading progress for one chapter.

@@ -27,6 +27,7 @@ class LibraryPage extends StatefulWidget {
 class LibraryPageState extends State<LibraryPage> {
   List<LibraryComicDto> _comics = const [];
   List<ReadingProgressDto> _history = const [];
+  List<BookmarkDto> _bookmarks = const [];
   String? _error;
   bool _loading = true;
   int _tab = 0;
@@ -54,11 +55,18 @@ class LibraryPageState extends State<LibraryPage> {
       } catch (_) {
         // History is optional; the library still works.
       }
+      List<BookmarkDto> bookmarks = const [];
+      try {
+        bookmarks = await listBookmarks();
+      } catch (_) {
+        // Bookmarks are optional.
+      }
       RefreshFlags.instance.clearLibrary();
       if (!mounted) return;
       setState(() {
         _comics = comics;
         _history = history;
+        _bookmarks = bookmarks;
       });
     } catch (error) {
       if (!mounted) return;
@@ -95,20 +103,26 @@ class LibraryPageState extends State<LibraryPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _tab == 0
-                          ? (_comics.isEmpty
-                                ? strings.t(
-                                    'Downloaded comics appear here.',
-                                    '已下载的漫画会显示在这里。',
-                                  )
-                                : strings.t(
-                                    '${_comics.length} comic(s) · ${_formatBytes(_totalBytes)}',
-                                    '${_comics.length} 部漫画 · ${_formatBytes(_totalBytes)}',
-                                  ))
-                          : strings.t(
-                              '${_history.length} recent chapter(s)',
-                              '${_history.length} 条最近阅读',
-                            ),
+                      switch (_tab) {
+                        0 =>
+                          _comics.isEmpty
+                              ? strings.t(
+                                  'Downloaded comics appear here.',
+                                  '已下载的漫画会显示在这里。',
+                                )
+                              : strings.t(
+                                  '${_comics.length} comic(s) · ${_formatBytes(_totalBytes)}',
+                                  '${_comics.length} 部漫画 · ${_formatBytes(_totalBytes)}',
+                                ),
+                        2 => strings.t(
+                          '${_bookmarks.length} bookmark(s)',
+                          '${_bookmarks.length} 个书签',
+                        ),
+                        _ => strings.t(
+                          '${_history.length} recent chapter(s)',
+                          '${_history.length} 条最近阅读',
+                        ),
+                      },
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -116,10 +130,13 @@ class LibraryPageState extends State<LibraryPage> {
                   ],
                 ),
               ),
-              if (_tab == 1 && _history.isNotEmpty)
+              if ((_tab == 1 && _history.isNotEmpty) ||
+                  (_tab == 2 && _bookmarks.isNotEmpty))
                 IconButton(
-                  tooltip: strings.t('Clear history', '清空历史'),
-                  onPressed: _clearHistory,
+                  tooltip: _tab == 1
+                      ? strings.t('Clear history', '清空历史')
+                      : strings.t('Clear bookmarks', '清空书签'),
+                  onPressed: _tab == 1 ? _clearHistory : _clearBookmarks,
                   icon: const Icon(Icons.delete_sweep_outlined),
                 ),
               ColumnPickerButton(
@@ -150,17 +167,22 @@ class LibraryPageState extends State<LibraryPage> {
                 label: Text(strings.t('History', '阅读历史')),
                 icon: const Icon(Icons.history),
               ),
+              ButtonSegment(
+                value: 2,
+                label: Text(strings.t('Bookmarks', '书签')),
+                icon: const Icon(Icons.bookmark_border),
+              ),
             ],
             selected: {_tab},
             onSelectionChanged: (selected) {
               setState(() {
                 _tab = selected.first;
-                if (_tab == 1) {
+                if (_tab != 0) {
                   _selectedChapters.clear();
                   _selecting = false;
                 }
               });
-              if (_tab == 1) unawaited(_load());
+              if (_tab != 0) unawaited(_load());
             },
           ),
           if (_tab == 0 && _selecting) ...[
@@ -229,8 +251,10 @@ class LibraryPageState extends State<LibraryPage> {
                 onTap: _openComicDetail,
                 onMore: (comic) => _showComicMenu(context, comic),
               )
+          else if (_tab == 1)
+            _buildHistory(strings, theme)
           else
-            _buildHistory(strings, theme),
+            _buildBookmarks(strings, theme),
           const SizedBox(height: 24),
         ],
       ),
@@ -425,6 +449,101 @@ class LibraryPageState extends State<LibraryPage> {
           content: Text(strings.t('Delete failed: $error', '删除失败：$error')),
         ),
       );
+    }
+  }
+
+  Widget _buildBookmarks(AppStrings strings, ThemeData theme) {
+    if (_bookmarks.isEmpty) return _EmptyBookmarks(strings: strings);
+    return Column(
+      children: [
+        for (final bookmark in _bookmarks) ...[
+          _BookmarkCard(
+            bookmark: bookmark,
+            onOpen: () {
+              final detailView = bookmark.chapterId.toInt() == 0;
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => detailView
+                      ? ComicDetailPage(
+                          comicId: bookmark.comicId.toInt(),
+                          initialName: bookmark.comicName,
+                          initialCoverUrl: bookmark.coverUrl,
+                          localComic: _findComic(bookmark.comicId.toInt()),
+                        )
+                      : ChapterReaderPage(
+                          comicId: bookmark.comicId.toInt(),
+                          chapterId: bookmark.chapterId.toInt(),
+                          chapterTitle: bookmark.chapterTitle,
+                          comicName: bookmark.comicName,
+                          comicCoverUrl: bookmark.coverUrl,
+                          initialPage: bookmark.page > 0 ? bookmark.page : null,
+                        ),
+                ),
+              );
+            },
+            onRemove: () => _removeBookmark(bookmark),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _removeBookmark(BookmarkDto bookmark) async {
+    try {
+      await removeBookmark(
+        comicId: bookmark.comicId,
+        chapterId: bookmark.chapterId,
+        page: bookmark.page,
+      );
+      if (!mounted) return;
+      setState(() {
+        _bookmarks = _bookmarks
+            .where(
+              (item) =>
+                  !(item.comicId == bookmark.comicId &&
+                      item.chapterId == bookmark.chapterId &&
+                      item.page == bookmark.page),
+            )
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _clearBookmarks() async {
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.t('Clear bookmarks?', '清空书签？')),
+        content: Text(
+          strings.t('All local bookmarks will be removed.', '所有本地书签将被删除。'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.t('Cancel', '取消')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.t('Clear', '清空')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await clearBookmarks();
+      if (!mounted) return;
+      setState(() => _bookmarks = const []);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -1381,6 +1500,153 @@ class _HistoryCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BookmarkCard extends StatelessWidget {
+  const _BookmarkCard({
+    required this.bookmark,
+    required this.onOpen,
+    required this.onRemove,
+  });
+
+  final BookmarkDto bookmark;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final detailView = bookmark.chapterId.toInt() == 0;
+    final chapterView = !detailView && bookmark.page == 0;
+    final label = detailView
+        ? strings.t('Comic bookmark', '漫画书签')
+        : chapterView
+        ? strings.t('Chapter bookmark', '章节书签')
+        : strings.t('Page ${bookmark.page + 1}', '第 ${bookmark.page + 1} 页');
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 52,
+                  height: 70,
+                  child: bookmark.coverUrl.isEmpty
+                      ? ColoredBox(
+                          color: scheme.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.bookmark,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        )
+                      : FadeNetworkImage(
+                          bookmark.coverUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stack) => ColoredBox(
+                            color: scheme.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.bookmark,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      bookmark.comicName.isEmpty
+                          ? strings.t(
+                              'Comic ${bookmark.comicId}',
+                              '漫画 ${bookmark.comicId}',
+                            )
+                          : bookmark.comicName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      bookmark.chapterTitle.isEmpty
+                          ? label
+                          : '${bookmark.chapterTitle} · $label',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _formatTime(bookmark.createdAt.toInt()),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: strings.t('Remove bookmark', '删除书签'),
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline, size: 20),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyBookmarks extends StatelessWidget {
+  const _EmptyBookmarks({required this.strings});
+
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 64),
+      child: Column(
+        children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Icon(
+              Icons.bookmark_border,
+              size: 38,
+              color: scheme.onSecondaryContainer,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            strings.t('No bookmarks yet', '还没有书签'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            strings.t('Add one from the reader toolbar.', '可在阅读器工具栏添加书签。'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }

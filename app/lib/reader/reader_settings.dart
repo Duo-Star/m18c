@@ -11,6 +11,7 @@ const defaultReaderSettings = ReaderSettingsDto(
   tapZones: true,
   doubleTapZoom: true,
   keepScreenOn: true,
+  autoNext: true,
 );
 
 ReaderMode resolveReaderMode(ReaderSettingsDto settings, double width) {
@@ -58,7 +59,6 @@ class ReaderPalette {
     };
   }
 
-  Color get chromeStart => isLight
-      ? const Color(0xD9FFFFFF)
-      : const Color(0xD9000000);
+  Color get chromeStart =>
+      isLight ? const Color(0xD9FFFFFF) : const Color(0xD9000000);
 }

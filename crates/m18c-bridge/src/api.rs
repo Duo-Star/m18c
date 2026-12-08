@@ -99,6 +99,12 @@ pub struct PromoteSectionDto {
     pub comics: Vec<SearchComicDto>,
 }
 
+#[derive(Debug, Clone)]
+pub struct PromotePageDto {
+    pub total: i64,
+    pub comics: Vec<SearchComicDto>,
+}
+
 /// Weekly info from the public `/week` endpoint.
 #[derive(Debug, Clone)]
 pub struct WeeklyInfoDto {
@@ -147,6 +153,18 @@ pub struct ReadingProgressDto {
     pub comic_name: String,
     pub cover_url: String,
     pub chapter_title: String,
+}
+
+/// One local bookmark.
+#[derive(Debug, Clone)]
+pub struct BookmarkDto {
+    pub comic_id: i64,
+    pub chapter_id: i64,
+    pub page: u32,
+    pub comic_name: String,
+    pub chapter_title: String,
+    pub cover_url: String,
+    pub created_at: u64,
 }
 
 /// One recent search keyword.
@@ -235,6 +253,7 @@ pub struct ReaderSettingsDto {
     pub tap_zones: bool,
     pub double_tap_zoom: bool,
     pub keep_screen_on: bool,
+    pub auto_next: bool,
 }
 
 /// Per-surface comic list layout preferences.
@@ -367,6 +386,7 @@ impl From<&m18c_infra::settings::Settings> for SettingsDto {
                 tap_zones: settings.reader.tap_zones,
                 double_tap_zoom: settings.reader.double_tap_zoom,
                 keep_screen_on: settings.reader.keep_screen_on,
+                auto_next: settings.reader.auto_next,
             },
             layout: LayoutSettingsDto {
                 home: settings.layout.home,
@@ -419,6 +439,7 @@ fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
             tap_zones: dto.reader.tap_zones,
             double_tap_zoom: dto.reader.double_tap_zoom,
             keep_screen_on: dto.reader.keep_screen_on,
+            auto_next: dto.reader.auto_next,
         },
         layout: m18c_infra::settings::LayoutSettings {
             home: dto.layout.home,
@@ -631,12 +652,21 @@ pub fn promote_home() -> anyhow::Result<Vec<PromoteSectionDto>> {
 }
 
 /// Public latest album list.
-pub fn latest_comics() -> anyhow::Result<Vec<SearchComicDto>> {
+pub fn latest_comics(page: u32) -> anyhow::Result<Vec<SearchComicDto>> {
     Ok(client()?
-        .latest_comics()?
+        .latest_comics(page)?
         .into_iter()
         .map(search_comic_dto)
         .collect())
+}
+
+/// More albums from one home promote shelf.
+pub fn promote_list(section_id: String, page: u32) -> anyhow::Result<PromotePageDto> {
+    let result = client()?.promote_list(&section_id, page)?;
+    Ok(PromotePageDto {
+        total: result.total,
+        comics: result.comics.into_iter().map(search_comic_dto).collect(),
+    })
 }
 
 /// Enqueue every downloaded-missing chapter from the account favorites.
@@ -787,6 +817,7 @@ pub fn save_reader_settings(reader: ReaderSettingsDto) -> anyhow::Result<()> {
         tap_zones: reader.tap_zones,
         double_tap_zoom: reader.double_tap_zoom,
         keep_screen_on: reader.keep_screen_on,
+        auto_next: reader.auto_next,
     };
     settings.save()?;
     Ok(())
@@ -889,6 +920,54 @@ pub fn list_reading_history(limit: u32) -> anyhow::Result<Vec<ReadingProgressDto
 /// Remove one reading history entry.
 pub fn remove_reading_history(comic_id: i64, chapter_id: i64) -> anyhow::Result<bool> {
     Ok(m18c_infra::reading::remove(comic_id, chapter_id)?)
+}
+
+/// Add or refresh a local bookmark.
+pub fn add_bookmark(
+    comic_id: i64,
+    chapter_id: i64,
+    page: u32,
+    comic_name: String,
+    chapter_title: String,
+    cover_url: String,
+) -> anyhow::Result<()> {
+    m18c_infra::bookmarks::add(m18c_infra::bookmarks::Bookmark {
+        comic_id,
+        chapter_id,
+        page,
+        comic_name,
+        chapter_title,
+        cover_url,
+        created_at: 0,
+    })?;
+    Ok(())
+}
+
+/// List local bookmarks, newest first.
+pub fn list_bookmarks() -> anyhow::Result<Vec<BookmarkDto>> {
+    Ok(m18c_infra::bookmarks::list()?
+        .into_iter()
+        .map(|bookmark| BookmarkDto {
+            comic_id: bookmark.comic_id,
+            chapter_id: bookmark.chapter_id,
+            page: bookmark.page,
+            comic_name: bookmark.comic_name,
+            chapter_title: bookmark.chapter_title,
+            cover_url: bookmark.cover_url,
+            created_at: bookmark.created_at,
+        })
+        .collect())
+}
+
+/// Remove one local bookmark.
+pub fn remove_bookmark(comic_id: i64, chapter_id: i64, page: u32) -> anyhow::Result<bool> {
+    Ok(m18c_infra::bookmarks::remove(comic_id, chapter_id, page)?)
+}
+
+/// Remove all local bookmarks.
+pub fn clear_bookmarks() -> anyhow::Result<()> {
+    m18c_infra::bookmarks::clear()?;
+    Ok(())
 }
 
 /// Record a comic detail visit in reading history.

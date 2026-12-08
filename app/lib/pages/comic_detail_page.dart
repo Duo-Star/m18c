@@ -597,6 +597,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                           chapterTitle: chapter.title,
                           comicName: comic.name,
                           comicCoverUrl: comic.coverUrl,
+                          chapters: comic.chapters,
                         ),
                       ),
                     );

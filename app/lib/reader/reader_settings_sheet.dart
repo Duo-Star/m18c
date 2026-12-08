@@ -12,10 +12,8 @@ Future<void> showReaderSettingsSheet({
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _ReaderSettingsSheet(
-      initial: settings,
-      onChanged: onChanged,
-    ),
+    builder: (_) =>
+        _ReaderSettingsSheet(initial: settings, onChanged: onChanged),
   );
 }
 
@@ -120,21 +118,29 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
                 ),
               ),
               value: _value.tapZones,
-              onChanged: (value) =>
-                  _update(_value.copyWith(tapZones: value)),
+              onChanged: (value) => _update(_value.copyWith(tapZones: value)),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(strings.t('Double-tap zoom', '双击缩放')),
               subtitle: Text(
-                strings.t(
-                  'Zoom in on the tapped point.',
-                  '在双击位置放大。',
-                ),
+                strings.t('Zoom in on the tapped point.', '在双击位置放大。'),
               ),
               value: _value.doubleTapZoom,
               onChanged: (value) =>
                   _update(_value.copyWith(doubleTapZoom: value)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.t('Auto next chapter', '自动下一章')),
+              subtitle: Text(
+                strings.t(
+                  'Continue at the end of a chapter.',
+                  '到达章节末尾时自动进入下一章。',
+                ),
+              ),
+              value: _value.autoNext,
+              onChanged: (value) => _update(_value.copyWith(autoNext: value)),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -159,9 +165,8 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
     padding: const EdgeInsets.only(bottom: 6),
     child: Text(
       text,
-      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+      style: Theme.of(context).textTheme.labelLarge
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
     ),
   );
 }

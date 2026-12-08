@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
@@ -10,6 +12,7 @@ import 'package:m18c/reader/paged_reader_view.dart';
 import 'package:m18c/reader/reader_page_image.dart';
 import 'package:m18c/reader/reader_settings.dart';
 import 'package:m18c/reader/reader_settings_sheet.dart';
+import 'package:m18c/state/refresh_flags.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/page_scrubber.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -23,6 +26,8 @@ class ChapterReaderPage extends StatefulWidget {
     this.chapterTitle,
     this.comicName,
     this.comicCoverUrl,
+    this.initialPage,
+    this.chapters,
   });
 
   final int chapterId;
@@ -30,6 +35,8 @@ class ChapterReaderPage extends StatefulWidget {
   final String? chapterTitle;
   final String? comicName;
   final String? comicCoverUrl;
+  final int? initialPage;
+  final List<ChapterDto>? chapters;
 
   @override
   State<ChapterReaderPage> createState() => _ChapterReaderPageState();
@@ -51,6 +58,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   int? _pendingPreview;
 
   ReaderChapterDto? _chapter;
+  List<BookmarkDto> _bookmarks = const [];
   ReaderSettingsDto _reader = defaultReaderSettings;
   ReaderMode _mode = ReaderMode.paged;
   bool _modeReady = false;
@@ -58,6 +66,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   bool _loading = true;
   bool _chromeVisible = true;
   int _currentPage = 0;
+  bool _openingNext = false;
   String? _appliedBackground;
 
   @override
@@ -124,6 +133,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       });
 
       _applyKeepAwake();
+      unawaited(_loadBookmarks());
       _prefetchRange(start, start + 1);
       if (start > 0 && _mode == ReaderMode.paged) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -142,6 +152,116 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
   }
 
   ReaderPalette get _palette => ReaderPalette.from(_reader.background);
+
+  Future<void> _loadBookmarks() async {
+    try {
+      final bookmarks = await listBookmarks();
+      if (!mounted) return;
+      setState(() => _bookmarks = bookmarks);
+    } catch (_) {
+      // Bookmarks are optional.
+    }
+  }
+
+  bool _hasBookmark(int chapterId, int page) {
+    return _bookmarks.any(
+      (bookmark) =>
+          bookmark.comicId.toInt() == widget.comicId &&
+          bookmark.chapterId.toInt() == chapterId &&
+          bookmark.page == page,
+    );
+  }
+
+  Future<void> _toggleBookmark({
+    required int chapterId,
+    required int page,
+    required String chapterTitle,
+  }) async {
+    final existing = _hasBookmark(chapterId, page);
+    try {
+      if (existing) {
+        await removeBookmark(
+          comicId: widget.comicId,
+          chapterId: chapterId,
+          page: page,
+        );
+      } else {
+        await addBookmark(
+          comicId: widget.comicId,
+          chapterId: chapterId,
+          page: page,
+          comicName: widget.comicName ?? '',
+          chapterTitle: chapterTitle,
+          coverUrl: widget.comicCoverUrl ?? '',
+        );
+      }
+      RefreshFlags.instance.markLibraryDirty();
+      await _loadBookmarks();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            existing
+                ? AppStrings.of(context).t('Bookmark removed', '已删除书签')
+                : AppStrings.of(context).t('Bookmark added', '已添加书签'),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _showBookmarkMenu() async {
+    final chapter = _chapter;
+    if (chapter == null) return;
+    final title = widget.chapterTitle ?? chapter.title;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.bookmark_add_outlined),
+              title: Text(AppStrings.of(context).t('This page', '本页')),
+              onTap: () => Navigator.of(sheetContext).pop('page'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.bookmarks_outlined),
+              title: Text(AppStrings.of(context).t('This chapter', '本章')),
+              onTap: () => Navigator.of(sheetContext).pop('chapter'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: Text(AppStrings.of(context).t('This comic', '这部漫画')),
+              onTap: () => Navigator.of(sheetContext).pop('comic'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'page':
+        await _toggleBookmark(
+          chapterId: widget.chapterId,
+          page: _currentPage,
+          chapterTitle: title,
+        );
+      case 'chapter':
+        await _toggleBookmark(
+          chapterId: widget.chapterId,
+          page: 0,
+          chapterTitle: title,
+        );
+      case 'comic':
+        await _toggleBookmark(chapterId: 0, page: 0, chapterTitle: '');
+    }
+  }
 
   void _applyKeepAwake() {
     if (_reader.keepScreenOn) {
@@ -308,6 +428,79 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     setState(() => _pageCache.remove(index));
   }
 
+  bool get _hasNextChapter {
+    final chapters = widget.chapters;
+    if (chapters == null) return false;
+    final index = chapters.indexWhere(
+      (chapter) => chapter.id.toInt() == widget.chapterId,
+    );
+    return index >= 0 && index + 1 < chapters.length;
+  }
+
+  Future<void> _openNextChapter({bool force = false}) async {
+    final chapters = widget.chapters;
+    if (chapters == null || _openingNext) return;
+    if (!force && !_reader.autoNext) return;
+    final index = chapters.indexWhere(
+      (chapter) => chapter.id.toInt() == widget.chapterId,
+    );
+    if (index < 0 || index + 1 >= chapters.length) return;
+    final next = chapters[index + 1];
+    _openingNext = true;
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChapterReaderPage(
+            chapterId: next.id.toInt(),
+            comicId: widget.comicId,
+            chapterTitle: next.title,
+            comicName: widget.comicName,
+            comicCoverUrl: widget.comicCoverUrl,
+            chapters: chapters,
+          ),
+        ),
+      );
+    } finally {
+      _openingNext = false;
+    }
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.pageDown) {
+      if (_currentPage >= (_chapter?.images.length ?? 1) - 1) {
+        unawaited(_openNextChapter());
+      } else {
+        _goToPage(_currentPage + 1);
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.pageUp) {
+      _goToPage(_currentPage - 1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || _mode != ReaderMode.paged) return;
+    if (event.scrollDelta.dy > 0) {
+      _goToPage(_currentPage + 1);
+    } else if (event.scrollDelta.dy < 0) {
+      _goToPage(_currentPage - 1);
+    }
+  }
+
   void _onPageChanged(int index) {
     setState(() => _currentPage = index);
     _prefetchRange(index, index + 1);
@@ -454,133 +647,175 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     final title =
         widget.chapterTitle ?? _chapter?.title ?? strings.t('Chapter', '章节');
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      body: Stack(
-        children: [
-          Positioned.fill(child: _buildBody(context, mode, palette)),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: _Chrome(
-              visible: _chromeVisible,
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              color: palette.chromeStart,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: strings.t('Back', '返回'),
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(Icons.arrow_back, color: palette.foreground),
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _handleKey,
+      child: Listener(
+        onPointerSignal: _onPointerSignal,
+        child: Scaffold(
+          backgroundColor: palette.background,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification is OverscrollNotification &&
+                        notification.overscroll > 0 &&
+                        _currentPage >= (_chapter?.images.length ?? 1) - 1) {
+                      unawaited(_openNextChapter());
+                    }
+                    return false;
+                  },
+                  child: _buildBody(context, mode, palette),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: _Chrome(
+                  visible: _chromeVisible,
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  color: palette.chromeStart,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
                       ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: strings.t('Back', '返回'),
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: Icon(
+                              Icons.arrow_back,
+                              color: palette.foreground,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (widget.comicName != null)
+                                  Text(
+                                    widget.comicName!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: palette.secondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: palette.foreground,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_chapter != null)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Text(
+                                '${_currentPage + 1} / ${_chapter!.images.length}',
+                                style: TextStyle(color: palette.secondary),
+                              ),
+                            ),
+                          IconButton(
+                            tooltip: strings.t('Bookmarks', '书签'),
+                            onPressed: _showBookmarkMenu,
+                            icon: Icon(
+                              _hasBookmark(widget.chapterId, _currentPage)
+                                  ? Icons.bookmark
+                                  : Icons.bookmark_border,
+                              color: palette.foreground,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: strings.t('Reader settings', '阅读器设置'),
+                            onPressed: _openSettings,
+                            icon: Icon(Icons.tune, color: palette.foreground),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_chapter != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _Chrome(
+                    visible: _chromeVisible,
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    color: palette.chromeStart,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Row(
                           children: [
-                            if (widget.comicName != null)
+                            Icon(
+                              _mode == ReaderMode.vertical
+                                  ? Icons.view_stream_outlined
+                                  : Icons.menu_book,
+                              color: palette.secondary,
+                              size: 18,
+                            ),
+                            Expanded(
+                              child: PageScrubber(
+                                value: _currentPage,
+                                max: _chapter!.images.length - 1,
+                                onSeek: _goToPage,
+                                onPreview: _onScrubPreview,
+                                onInteractionStart: () => _hideTimer?.cancel(),
+                                onInteractionEnd: _scheduleHideChrome,
+                                activeColor: Theme.of(context)
+                                    .colorScheme
+                                    .primary,
+                                inactiveColor: palette.secondary.withValues(
+                                  alpha: 0.28,
+                                ),
+                                thumbColor: Theme.of(context)
+                                    .colorScheme
+                                    .primary,
+                              ),
+                            ),
+                            if (_hasNextChapter)
+                              TextButton(
+                                onPressed: () => _openNextChapter(force: true),
+                                child: Text(strings.t('Next', '下一章')),
+                              )
+                            else
                               Text(
-                                widget.comicName!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                '${_chapter!.images.length} pages',
                                 style: TextStyle(
                                   color: palette.secondary,
                                   fontSize: 12,
                                 ),
                               ),
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: palette.foreground,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
                           ],
                         ),
                       ),
-                      if (_chapter != null)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Text(
-                            '${_currentPage + 1} / ${_chapter!.images.length}',
-                            style: TextStyle(color: palette.secondary),
-                          ),
-                        ),
-                      IconButton(
-                        tooltip: strings.t('Reader settings', '阅读器设置'),
-                        onPressed: _openSettings,
-                        icon: Icon(Icons.tune, color: palette.foreground),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (_chapter != null)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _Chrome(
-                visible: _chromeVisible,
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                color: palette.chromeStart,
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _mode == ReaderMode.vertical
-                              ? Icons.view_stream_outlined
-                              : Icons.menu_book,
-                          color: palette.secondary,
-                          size: 18,
-                        ),
-                        Expanded(
-                          child: PageScrubber(
-                            value: _currentPage,
-                            max: _chapter!.images.length - 1,
-                            onSeek: _goToPage,
-                            onPreview: _onScrubPreview,
-                            onInteractionStart: () => _hideTimer?.cancel(),
-                            onInteractionEnd: _scheduleHideChrome,
-                            activeColor: Theme.of(context).colorScheme.primary,
-                            inactiveColor: palette.secondary.withValues(
-                              alpha: 0.28,
-                            ),
-                            thumbColor: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                        Text(
-                          '${_chapter!.images.length} pages',
-                          style: TextStyle(
-                            color: palette.secondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

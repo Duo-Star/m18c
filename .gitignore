@@ -14,3 +14,4 @@
 
 # local docs and secrets (never commit)
 /dev_doc/
+/app/.vscode/

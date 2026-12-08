@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
+import 'package:m18c/pages/promote_list_page.dart';
 import 'package:m18c/settings/layout_settings.dart';
 import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -28,6 +29,9 @@ class _HomeViewState extends State<HomeView> {
   List<PromoteSectionDto> _sections = const [];
   List<SearchComicDto> _latest = const [];
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _latestHasMore = false;
+  int _latestPage = 1;
   String? _error;
 
   @override
@@ -51,9 +55,13 @@ class _HomeViewState extends State<HomeView> {
       if (mounted) setState(() => _error = error.toString());
     }
     try {
-      final latest = await latestComics();
+      final latest = await latestComics(page: 1);
       if (!mounted) return;
-      setState(() => _latest = latest);
+      setState(() {
+        _latest = latest;
+        _latestPage = 1;
+        _latestHasMore = latest.length >= 80;
+      });
     } catch (error) {
       failed = true;
       if (mounted && _error == null) {
@@ -65,6 +73,24 @@ class _HomeViewState extends State<HomeView> {
         _loading = false;
         if (!failed) _error = null;
       });
+    }
+  }
+
+  Future<void> _loadMoreLatest() async {
+    if (_loadingMore || !_latestHasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final next = await latestComics(page: _latestPage + 1);
+      if (!mounted) return;
+      setState(() {
+        _latest = [..._latest, ...next];
+        _latestPage += 1;
+        _latestHasMore = next.length >= 80;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _latestHasMore = false);
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -164,6 +190,19 @@ class _HomeViewState extends State<HomeView> {
             _SectionHeading(
               title: section.title,
               trailing: '${section.comics.length}',
+              action: TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PromoteListPage(
+                        sectionId: section.id,
+                        title: section.title,
+                      ),
+                    ),
+                  );
+                },
+                child: Text(strings.t('View all', '查看全部')),
+              ),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -200,11 +239,29 @@ class _HomeViewState extends State<HomeView> {
               ],
             ),
             const SizedBox(height: 8),
-            ComicList(
-              comics: _latest.take(48).toList(growable: false),
-              columns: columns,
-              onTap: _openComic,
-            ),
+            ComicList(comics: _latest, columns: columns, onTap: _openComic),
+            if (_loadingMore)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
+            else if (_latestHasMore)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Center(
+                  child: OutlinedButton.icon(
+                    onPressed: _loadMoreLatest,
+                    icon: const Icon(Icons.expand_more),
+                    label: Text(strings.t('Load more', '加载更多')),
+                  ),
+                ),
+              ),
           ],
           const SizedBox(height: 32),
         ],
@@ -214,10 +271,15 @@ class _HomeViewState extends State<HomeView> {
 }
 
 class _SectionHeading extends StatelessWidget {
-  const _SectionHeading({required this.title, required this.trailing});
+  const _SectionHeading({
+    required this.title,
+    required this.trailing,
+    this.action,
+  });
 
   final String title;
   final String trailing;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {

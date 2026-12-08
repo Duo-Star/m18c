@@ -171,6 +171,12 @@ pub struct PromoteSection {
     pub comics: Vec<SearchComic>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromotePage {
+    pub total: i64,
+    pub comics: Vec<SearchComic>,
+}
+
 #[derive(Debug, Deserialize)]
 struct JmResp {
     code: i64,
@@ -309,6 +315,14 @@ struct PromoteSectionResp {
     kind: String,
     #[serde(default)]
     content: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PromoteListResp {
+    #[serde(default, deserialize_with = "string_or_i64")]
+    total: i64,
+    #[serde(default)]
+    list: Vec<SearchItem>,
 }
 
 fn string_or_i64<'de, D>(deserializer: D) -> Result<i64, D::Error>
@@ -732,8 +746,14 @@ impl JmClient {
     }
 
     /// Latest albums, public.
-    pub fn latest_comics(&self) -> Result<Vec<SearchComic>, JmError> {
-        self.runtime.block_on(self.latest_comics_async())
+    pub fn latest_comics(&self, page: u32) -> Result<Vec<SearchComic>, JmError> {
+        self.runtime.block_on(self.latest_comics_async(page))
+    }
+
+    /// More albums from one home promote shelf.
+    pub fn promote_list(&self, section_id: &str, page: u32) -> Result<PromotePage, JmError> {
+        self.runtime
+            .block_on(self.promote_list_async(section_id, page))
     }
 
     async fn promote_home_async(&self) -> Result<Vec<PromoteSection>, JmError> {
@@ -781,10 +801,11 @@ impl JmClient {
         ))
     }
 
-    async fn latest_comics_async(&self) -> Result<Vec<SearchComic>, JmError> {
+    async fn latest_comics_async(&self, page: u32) -> Result<Vec<SearchComic>, JmError> {
+        let query = [("page", page.to_string())];
         let mut last_error = None;
         for mirror in self.candidates() {
-            match self.get_decrypted(&mirror, "/latest", &[]).await {
+            match self.get_decrypted(&mirror, "/latest", &query).await {
                 Ok(text) => {
                     let items: Vec<SearchItem> = serde_json::from_str(&text).map_err(|err| {
                         JmError::InvalidResponse(format!(
@@ -800,6 +821,47 @@ impl JmClient {
                 }
                 Err(err) => {
                     tracing::warn!(%mirror, error = %err, "latest mirror failed");
+                    last_error = Some(err);
+                }
+            }
+        }
+        Err(last_error.map_or_else(
+            || JmError::InvalidResponse("no mirrors configured".to_owned()),
+            |err| JmError::AllMirrorsFailed(Box::new(err)),
+        ))
+    }
+
+    async fn promote_list_async(
+        &self,
+        section_id: &str,
+        page: u32,
+    ) -> Result<PromotePage, JmError> {
+        let query = [
+            ("id", section_id.to_owned()),
+            ("page", page.saturating_sub(1).to_string()),
+        ];
+        let mut last_error = None;
+        for mirror in self.candidates() {
+            match self.get_decrypted(&mirror, "/promote_list", &query).await {
+                Ok(text) => {
+                    let data: PromoteListResp = serde_json::from_str(&text).map_err(|err| {
+                        JmError::InvalidResponse(format!(
+                            "promote list is invalid: {err}; data={}",
+                            truncate(&text, 200)
+                        ))
+                    })?;
+                    self.remember_mirror(&mirror);
+                    return Ok(PromotePage {
+                        total: data.total,
+                        comics: data
+                            .list
+                            .into_iter()
+                            .filter_map(search_comic_from_item)
+                            .collect(),
+                    });
+                }
+                Err(err) => {
+                    tracing::warn!(%mirror, error = %err, "promote list mirror failed");
                     last_error = Some(err);
                 }
             }
