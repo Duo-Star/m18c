@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/reader/reader_settings.dart';
+import 'package:m18c/widgets/fade_image.dart';
 
 enum ReaderTapZone { previous, center, next }
 
@@ -101,16 +102,11 @@ class _ReaderPagedPageState extends State<ReaderPagedPage> {
       return;
     }
     final size = context.size ?? MediaQuery.sizeOf(context);
-    final point =
-        _doubleTapPosition ?? Offset(size.width / 2, size.height / 2);
+    final point = _doubleTapPosition ?? Offset(size.width / 2, size.height / 2);
     const scale = 2.5;
     final matrix = Matrix4.identity()
       ..scaleByDouble(scale, scale, 1.0, 1.0)
-      ..setTranslationRaw(
-        -point.dx * (scale - 1),
-        -point.dy * (scale - 1),
-        0,
-      );
+      ..setTranslationRaw(-point.dx * (scale - 1), -point.dy * (scale - 1), 0);
     _transform.value = matrix;
   }
 
@@ -246,14 +242,17 @@ class _ReaderImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image(
+    return FadeImage(
       image: ResizeImage(FileImage(File(path)), width: decodeWidth),
       width: width,
       fit: fit,
       alignment: Alignment.topCenter,
-      gaplessPlayback: true,
       errorBuilder: (context, error, stack) => const Center(
-        child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: Colors.white54,
+          size: 48,
+        ),
       ),
     );
   }
@@ -292,11 +291,7 @@ class _ReaderError extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.broken_image_outlined,
-            color: palette.secondary,
-            size: 40,
-          ),
+          Icon(Icons.broken_image_outlined, color: palette.secondary, size: 40),
           const SizedBox(height: 12),
           Text(
             strings.t('Page failed to load', '页面加载失败'),
@@ -359,13 +354,12 @@ class _ReaderZoomPage extends StatelessWidget {
                   minScale: 1,
                   maxScale: 6,
                   child: Center(
-                    child: Image(
+                    child: FadeImage(
                       image: ResizeImage(
                         FileImage(File(path)),
                         width: decodeWidth * 2,
                       ),
                       fit: BoxFit.contain,
-                      gaplessPlayback: true,
                     ),
                   ),
                 );

@@ -285,6 +285,12 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 - 修复设置子页控件不刷新的问题（共享草稿监听）
 - 修复 push 路由拿不到 SettingsScope 的问题（scope 移到 MaterialApp 外层）
 - 相关推荐取消独立子页，改为详情页内联网格 + 滚动加载同作者更多结果
+- 图片首次显示增加淡入动画（阅读器/封面/列表）
+- 详情页标签点击打开底部搜索面板
+- 详情页 JM ID 点击复制并提示
+- 下载完成后标记库存脏，进入库存自动刷新
+- 收藏变更标记收藏脏，进入收藏自动刷新
+- 阅读历史升级：详情页浏览也记录，`reading.json` 迁移到 `comic_id:chapter_id` 键
 - 下载页保持单列任务卡，不做多列
 - CI 改为 `v*` tag 触发正式 Release；日常 push 只构建产物
 - 发布 `v1.0.0`：Android APK + Linux tar.gz
@@ -307,6 +313,7 @@ cargo run -p m18c-cli -- login duo2722   # 密码从 M18C_PASSWORD 读取
 14. `m18c-core` 仍很薄，下载/阅读状态机主要在 infra。
 15. 无文件日志（CLI 有 tracing，但无滚动文件）。
 16. Linux 集成测试需 `RUST_BACKTRACE=0`：FRB 2.13 错误路径格式化 anyhow backtrace 会卡住测试进程。
+17. 阅读历史中详情浏览与章节阅读是两条独立记录；详情记录只更新自己的时间。
 
 ## 7. 下一步建议（按优先级）
 

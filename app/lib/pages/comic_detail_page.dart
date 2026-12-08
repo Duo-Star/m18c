@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/download/download_service.dart';
 import 'package:m18c/l10n/app_strings.dart';
+import 'package:m18c/pages/tag_search_sheet.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:m18c/settings/layout_settings.dart';
 import 'package:m18c/settings/settings_scope.dart';
+import 'package:m18c/state/refresh_flags.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/comic_list.dart';
 import 'package:m18c/widgets/selection_bar.dart';
@@ -44,6 +48,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   bool _queueing = false;
   bool _favorite = false;
   bool _selectingChapters = false;
+  bool _viewRecorded = false;
   final _selectedChapters = <int>{};
 
   @override
@@ -84,6 +89,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         _offline = true;
         _favorite = false;
         _related = const [];
+        _recordView(_comic!);
       }
     });
     try {
@@ -106,6 +112,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         _relatedAuthor = author;
         _offline = local != null;
       });
+      _recordView(merged);
       if (comic.related.isEmpty && author != null) {
         unawaited(_loadAuthorRelated(author, page: 1));
       }
@@ -124,6 +131,18 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _recordView(ComicDetailDto comic) {
+    if (_viewRecorded) return;
+    _viewRecorded = true;
+    unawaited(
+      recordComicView(
+        comicId: comic.id,
+        comicName: comic.name,
+        coverUrl: comic.coverUrl,
+      ).catchError((Object _) {}),
+    );
   }
 
   ComicDetailDto _localDetail(LibraryComicDto comic) {
@@ -344,6 +363,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     final strings = AppStrings.of(context);
     try {
       await toggleFavorite(comicId: comic.id);
+      RefreshFlags.instance.markFavoritesDirty();
       if (!mounted) return;
       setState(() => _favorite = !_favorite);
     } catch (error) {
@@ -661,7 +681,7 @@ class _Header extends StatelessWidget {
       child: SizedBox(
         width: 150,
         height: 200,
-        child: Image.network(
+        child: FadeNetworkImage(
           comic.coverUrl,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stack) => ColoredBox(
@@ -692,7 +712,12 @@ class _Header extends StatelessWidget {
             runSpacing: 6,
             children: [
               for (final tag in comic.tags)
-                Chip(label: Text(tag), visualDensity: VisualDensity.compact),
+                ActionChip(
+                  label: Text(tag),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      showTagSearchSheet(context: context, tag: tag),
+                ),
             ],
           ),
         const SizedBox(height: 12),
@@ -714,12 +739,39 @@ class _Header extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 16),
-            Icon(Icons.tag, size: 18, color: scheme.onSurfaceVariant),
-            const SizedBox(width: 6),
-            Text(
-              '${comic.id}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () async {
+                await Clipboard.setData(ClipboardData(text: '${comic.id}'));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      strings.t(
+                        'Copied JM ID ${comic.id}',
+                        '已复制 JM ID ${comic.id}',
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.tag, size: 18, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${comic.id}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.copy, size: 14, color: scheme.onSurfaceVariant),
+                  ],
+                ),
               ),
             ),
           ],

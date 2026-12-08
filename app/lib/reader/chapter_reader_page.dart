@@ -95,7 +95,10 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         comicId: widget.comicId,
         chapterId: widget.chapterId,
       );
-      final progress = await getReadingProgress(chapterId: widget.chapterId);
+      final progress = await getReadingProgress(
+        comicId: widget.comicId,
+        chapterId: widget.chapterId,
+      );
       var reader = defaultReaderSettings;
       try {
         reader = (await loadSettings()).reader;
@@ -104,7 +107,8 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       }
       if (!mounted) return;
 
-      final start = progress != null &&
+      final start =
+          progress != null &&
               progress.page > 0 &&
               progress.page < chapter.images.length
           ? progress.page
@@ -219,9 +223,11 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     final chapter = _chapter;
     if (chapter == null) return;
     final keep = <int>{
-      for (var index = math.max(0, first - 1);
-          index <= math.min(chapter.images.length - 1, last + 1);
-          index++)
+      for (
+        var index = math.max(0, first - 1);
+        index <= math.min(chapter.images.length - 1, last + 1);
+        index++
+      )
         index,
     };
     for (final entry in _requestIds.entries.toList()) {
@@ -420,19 +426,18 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
       SystemChrome.setSystemUIOverlayStyle(
         SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness:
-              palette.isLight ? Brightness.dark : Brightness.light,
+          statusBarIconBrightness: palette.isLight
+              ? Brightness.dark
+              : Brightness.light,
           systemNavigationBarColor: palette.background,
-          systemNavigationBarIconBrightness:
-              palette.isLight ? Brightness.dark : Brightness.light,
+          systemNavigationBarIconBrightness: palette.isLight
+              ? Brightness.dark
+              : Brightness.light,
         ),
       );
     }
 
-    final mode = resolveReaderMode(
-      _reader,
-      MediaQuery.sizeOf(context).width,
-    );
+    final mode = resolveReaderMode(_reader, MediaQuery.sizeOf(context).width);
     if (!_modeReady || mode != _mode) {
       final wasReady = _modeReady;
       _mode = mode;
@@ -466,7 +471,10 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   child: Row(
                     children: [
                       IconButton(
@@ -583,9 +591,7 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     ReaderPalette palette,
   ) {
     if (_loading) {
-      return Center(
-        child: CircularProgressIndicator(color: palette.secondary),
-      );
+      return Center(child: CircularProgressIndicator(color: palette.secondary));
     }
 
     if (_error != null || _chapter == null) {

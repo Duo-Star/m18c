@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/reader/chapter_reader_page.dart';
 import 'package:m18c/settings/layout_settings.dart';
 import 'package:m18c/settings/settings_controller.dart';
+import 'package:m18c/state/refresh_flags.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/selection_bar.dart';
 import 'package:m18c/widgets/settings_widgets.dart';
@@ -19,10 +21,10 @@ class LibraryPage extends StatefulWidget {
   final SettingsController controller;
 
   @override
-  State<LibraryPage> createState() => _LibraryPageState();
+  State<LibraryPage> createState() => LibraryPageState();
 }
 
-class _LibraryPageState extends State<LibraryPage> {
+class LibraryPageState extends State<LibraryPage> {
   List<LibraryComicDto> _comics = const [];
   List<ReadingProgressDto> _history = const [];
   String? _error;
@@ -37,6 +39,8 @@ class _LibraryPageState extends State<LibraryPage> {
     _load();
   }
 
+  Future<void> refresh() => _load();
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -50,6 +54,7 @@ class _LibraryPageState extends State<LibraryPage> {
       } catch (_) {
         // History is optional; the library still works.
       }
+      RefreshFlags.instance.clearLibrary();
       if (!mounted) return;
       setState(() {
         _comics = comics;
@@ -147,13 +152,16 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ],
             selected: {_tab},
-            onSelectionChanged: (selected) => setState(() {
-              _tab = selected.first;
-              if (_tab == 1) {
-                _selectedChapters.clear();
-                _selecting = false;
-              }
-            }),
+            onSelectionChanged: (selected) {
+              setState(() {
+                _tab = selected.first;
+                if (_tab == 1) {
+                  _selectedChapters.clear();
+                  _selecting = false;
+                }
+              });
+              if (_tab == 1) unawaited(_load());
+            },
           ),
           if (_tab == 0 && _selecting) ...[
             const SizedBox(height: 10),
@@ -665,15 +673,23 @@ class _LibraryPageState extends State<LibraryPage> {
             entry: entry,
             comic: _findComic(entry.comicId.toInt()),
             onOpen: () {
+              final detailView = entry.chapterId.toInt() == 0;
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => ChapterReaderPage(
-                    chapterId: entry.chapterId.toInt(),
-                    comicId: entry.comicId.toInt(),
-                    chapterTitle: entry.chapterTitle,
-                    comicName: entry.comicName,
-                    comicCoverUrl: entry.coverUrl,
-                  ),
+                  builder: (_) => detailView
+                      ? ComicDetailPage(
+                          comicId: entry.comicId.toInt(),
+                          initialName: entry.comicName,
+                          initialCoverUrl: entry.coverUrl,
+                          localComic: _findComic(entry.comicId.toInt()),
+                        )
+                      : ChapterReaderPage(
+                          chapterId: entry.chapterId.toInt(),
+                          comicId: entry.comicId.toInt(),
+                          chapterTitle: entry.chapterTitle,
+                          comicName: entry.comicName,
+                          comicCoverUrl: entry.coverUrl,
+                        ),
                 ),
               );
             },
@@ -687,7 +703,10 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _removeHistory(ReadingProgressDto entry) async {
     try {
-      await removeReadingHistory(chapterId: entry.chapterId);
+      await removeReadingHistory(
+        comicId: entry.comicId,
+        chapterId: entry.chapterId,
+      );
       if (!mounted) return;
       setState(() {
         _history = _history
@@ -944,7 +963,7 @@ class _LibraryComicCard extends StatelessWidget {
             height: 58,
             child: comic.coverUrl.isEmpty
                 ? _CoverPlaceholder(scheme: scheme)
-                : Image.network(
+                : FadeNetworkImage(
                     comic.coverUrl,
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stack) =>
@@ -1112,7 +1131,7 @@ class _LibraryGrid extends StatelessWidget {
                               color: scheme.onSurfaceVariant,
                             ),
                           )
-                        : Image.network(
+                        : FadeNetworkImage(
                             comic.coverUrl,
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stack) => ColoredBox(
@@ -1249,8 +1268,11 @@ class _HistoryCard extends StatelessWidget {
         : (comic?.name.isNotEmpty ?? false)
         ? comic!.name
         : strings.t('Comic ${entry.comicId}', '漫画 ${entry.comicId}');
-    var chapterTitle = entry.chapterTitle;
-    if (chapterTitle.isEmpty && comic != null) {
+    final detailView = entry.chapterId.toInt() == 0;
+    var chapterTitle = detailView
+        ? strings.t('Comic details', '浏览详情')
+        : entry.chapterTitle;
+    if (!detailView && chapterTitle.isEmpty && comic != null) {
       for (final chapter in comic!.chapters) {
         if (chapter.chapterId == entry.chapterId) {
           chapterTitle = chapter.title;
@@ -1258,7 +1280,7 @@ class _HistoryCard extends StatelessWidget {
         }
       }
     }
-    if (chapterTitle.isEmpty) {
+    if (!detailView && chapterTitle.isEmpty) {
       chapterTitle = strings.t(
         'Chapter ${entry.chapterId}',
         '章节 ${entry.chapterId}',
@@ -1292,7 +1314,7 @@ class _HistoryCard extends StatelessWidget {
                             color: scheme.onSurfaceVariant,
                           ),
                         )
-                      : Image.network(
+                      : FadeNetworkImage(
                           coverUrl,
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stack) => ColoredBox(
@@ -1325,21 +1347,25 @@ class _HistoryCard extends StatelessWidget {
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 4,
-                        backgroundColor: scheme.surfaceContainerHighest,
+                    if (!detailView) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 4,
+                          backgroundColor: scheme.surfaceContainerHighest,
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 4),
                     Text(
-                      strings.t(
-                        'page ${entry.page + 1}/${entry.total} · ${_formatTime(entry.updatedAt.toInt())}',
-                        '第 ${entry.page + 1}/${entry.total} 页 · ${_formatTime(entry.updatedAt.toInt())}',
-                      ),
+                      detailView
+                          ? _formatTime(entry.updatedAt.toInt())
+                          : strings.t(
+                              'page ${entry.page + 1}/${entry.total} · ${_formatTime(entry.updatedAt.toInt())}',
+                              '第 ${entry.page + 1}/${entry.total} 页 · ${_formatTime(entry.updatedAt.toInt())}',
+                            ),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),

@@ -10,6 +10,7 @@ import 'package:m18c/pages/library_page.dart';
 import 'package:m18c/pages/search_tabs_page.dart';
 import 'package:m18c/pages/settings_page.dart';
 import 'package:m18c/settings/settings_controller.dart';
+import 'package:m18c/state/refresh_flags.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -29,12 +30,16 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+  final _libraryKey = GlobalKey<LibraryPageState>();
+  final _favoritesKey = GlobalKey<FavoritesPageState>();
+  final _knownCompleted = <int>{};
+  bool _completedReady = false;
 
   @override
   void initState() {
     super.initState();
     widget.settingsController.addListener(_syncDownloadService);
-    DownloadMonitor.instance.addListener(_syncDownloadService);
+    DownloadMonitor.instance.addListener(_onDownloadMonitor);
     DownloadMonitor.instance.start();
     _syncDownloadService();
   }
@@ -42,8 +47,45 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     widget.settingsController.removeListener(_syncDownloadService);
-    DownloadMonitor.instance.removeListener(_syncDownloadService);
+    DownloadMonitor.instance.removeListener(_onDownloadMonitor);
     super.dispose();
+  }
+
+  void _onDownloadMonitor() {
+    _syncDownloadService();
+    final completed = DownloadMonitor.instance.jobs
+        .where((job) => job.status == 'completed')
+        .map((job) => job.id)
+        .toSet();
+    if (!_completedReady) {
+      _knownCompleted
+        ..clear()
+        ..addAll(completed);
+      _completedReady = true;
+      return;
+    }
+    final fresh = completed.difference(_knownCompleted);
+    _knownCompleted
+      ..clear()
+      ..addAll(completed);
+    if (fresh.isEmpty) return;
+    RefreshFlags.instance.markLibraryDirty();
+    if (_index == 2) {
+      RefreshFlags.instance.clearLibrary();
+      unawaited(_libraryKey.currentState?.refresh() ?? Future<void>.value());
+    }
+  }
+
+  void _selectDestination(int value) {
+    setState(() => _index = value);
+    if (value == 2 && RefreshFlags.instance.libraryDirty) {
+      RefreshFlags.instance.clearLibrary();
+      unawaited(_libraryKey.currentState?.refresh() ?? Future<void>.value());
+    }
+    if (value == 1 && RefreshFlags.instance.favoritesDirty) {
+      RefreshFlags.instance.clearFavorites();
+      unawaited(_favoritesKey.currentState?.refresh() ?? Future<void>.value());
+    }
   }
 
   void _syncDownloadService() {
@@ -94,8 +136,8 @@ class _AppShellState extends State<AppShell> {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final pages = <Widget>[
       SearchTabsPage(controller: widget.settingsController),
-      FavoritesPage(controller: widget.settingsController),
-      LibraryPage(controller: widget.settingsController),
+      FavoritesPage(key: _favoritesKey, controller: widget.settingsController),
+      LibraryPage(key: _libraryKey, controller: widget.settingsController),
       const DownloadsPage(),
       SettingsPage(controller: widget.settingsController),
     ];
@@ -124,8 +166,7 @@ class _AppShellState extends State<AppShell> {
               children: [
                 NavigationRail(
                   selectedIndex: _index,
-                  onDestinationSelected: (value) =>
-                      setState(() => _index = value),
+                  onDestinationSelected: _selectDestination,
                   labelType: NavigationRailLabelType.all,
                   leading: const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
@@ -149,7 +190,7 @@ class _AppShellState extends State<AppShell> {
           ? null
           : NavigationBar(
               selectedIndex: _index,
-              onDestinationSelected: (value) => setState(() => _index = value),
+              onDestinationSelected: _selectDestination,
               destinations: [
                 for (final item in _destinations)
                   NavigationDestination(

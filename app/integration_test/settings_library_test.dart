@@ -164,9 +164,8 @@ void main() {
         )
         .any((button) => button.selected.contains('vertical'));
     expect(verticalSelected, isTrue);
-    final savedSettings = await File(
-      '${support.path}/settings.toml',
-    ).readAsString();
+    final savedSettings = await File('${support.path}/settings.toml')
+        .readAsString();
     expect(savedSettings, contains('mode = "vertical"'));
     Navigator.of(tester.element(find.text('纵向'))).pop();
     await tester.pumpAndSettle(const Duration(seconds: 1));
@@ -198,8 +197,12 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 1));
     Navigator.of(tester.element(find.byType(ComicDetailPage))).pop();
     await tester.pumpAndSettle(const Duration(seconds: 1));
-
+    expect(find.byType(ComicDetailPage), findsNothing);
+    await tester.ensureVisible(find.text('Fixture Chapter').last);
+    await tester.pumpAndSettle();
     await tester.longPress(find.text('Fixture Chapter').last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, 2000));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.delete_outline), findsOneWidget);
 

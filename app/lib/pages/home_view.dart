@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/settings/layout_settings.dart';
@@ -270,7 +271,7 @@ class _ShelfCard extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                         ),
                       )
-                    : Image.network(
+                    : FadeNetworkImage(
                         comic.coverUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stack) => ColoredBox(

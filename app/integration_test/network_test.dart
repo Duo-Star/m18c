@@ -52,7 +52,7 @@ void main() {
       page: 12,
       total: 137,
     );
-    final progress = await getReadingProgress(chapterId: 384524);
+    final progress = await getReadingProgress(comicId: 384524, chapterId: 384524);
     expect(progress, isNotNull);
     expect(progress!.page, 12);
     expect(progress.total, 137);

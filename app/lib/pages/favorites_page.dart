@@ -4,6 +4,7 @@ import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/settings/layout_settings.dart';
 import 'package:m18c/settings/settings_controller.dart';
+import 'package:m18c/state/refresh_flags.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/comic_list.dart';
 import 'package:m18c/widgets/settings_widgets.dart';
@@ -14,10 +15,10 @@ class FavoritesPage extends StatefulWidget {
   final SettingsController controller;
 
   @override
-  State<FavoritesPage> createState() => _FavoritesPageState();
+  State<FavoritesPage> createState() => FavoritesPageState();
 }
 
-class _FavoritesPageState extends State<FavoritesPage> {
+class FavoritesPageState extends State<FavoritesPage> {
   static const _pageSize = 20;
 
   final _username = TextEditingController();
@@ -42,6 +43,14 @@ class _FavoritesPageState extends State<FavoritesPage> {
     _username.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> refresh() async {
+    if (_user == null) {
+      await _loadUser();
+    } else {
+      await _loadFavorites();
+    }
   }
 
   Future<void> _loadUser() async {
@@ -114,6 +123,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
         sort: _sort,
         folderId: _folderId,
       );
+      RefreshFlags.instance.clearFavorites();
       if (!mounted) return;
       setState(() {
         _page = result;

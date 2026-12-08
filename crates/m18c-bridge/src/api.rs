@@ -847,8 +847,11 @@ pub fn cancel_page_load(request_id: i64) {
 }
 
 /// Read the saved page for a chapter.
-pub fn get_reading_progress(chapter_id: i64) -> anyhow::Result<Option<ReadingProgressDto>> {
-    let progress = m18c_infra::reading::load(chapter_id)?;
+pub fn get_reading_progress(
+    comic_id: i64,
+    chapter_id: i64,
+) -> anyhow::Result<Option<ReadingProgressDto>> {
+    let progress = m18c_infra::reading::load(comic_id, chapter_id)?;
     Ok(progress.map(reading_progress_dto))
 }
 
@@ -884,8 +887,18 @@ pub fn list_reading_history(limit: u32) -> anyhow::Result<Vec<ReadingProgressDto
 }
 
 /// Remove one reading history entry.
-pub fn remove_reading_history(chapter_id: i64) -> anyhow::Result<bool> {
-    Ok(m18c_infra::reading::remove(chapter_id)?)
+pub fn remove_reading_history(comic_id: i64, chapter_id: i64) -> anyhow::Result<bool> {
+    Ok(m18c_infra::reading::remove(comic_id, chapter_id)?)
+}
+
+/// Record a comic detail visit in reading history.
+pub fn record_comic_view(
+    comic_id: i64,
+    comic_name: String,
+    cover_url: String,
+) -> anyhow::Result<()> {
+    m18c_infra::reading::record_comic_view(comic_id, comic_name, cover_url)?;
+    Ok(())
 }
 
 /// Clear all reading history.

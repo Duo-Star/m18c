@@ -168,8 +168,12 @@ Future<void> cancelPageLoad({required PlatformInt64 requestId}) =>
 
 /// Read the saved page for a chapter.
 Future<ReadingProgressDto?> getReadingProgress({
+  required PlatformInt64 comicId,
   required PlatformInt64 chapterId,
-}) => RustLib.instance.api.crateApiGetReadingProgress(chapterId: chapterId);
+}) => RustLib.instance.api.crateApiGetReadingProgress(
+  comicId: comicId,
+  chapterId: chapterId,
+);
 
 /// Save the current page for a chapter, keeping display metadata for history.
 Future<void> saveReadingProgress({
@@ -195,8 +199,24 @@ Future<List<ReadingProgressDto>> listReadingHistory({required int limit}) =>
     RustLib.instance.api.crateApiListReadingHistory(limit: limit);
 
 /// Remove one reading history entry.
-Future<bool> removeReadingHistory({required PlatformInt64 chapterId}) =>
-    RustLib.instance.api.crateApiRemoveReadingHistory(chapterId: chapterId);
+Future<bool> removeReadingHistory({
+  required PlatformInt64 comicId,
+  required PlatformInt64 chapterId,
+}) => RustLib.instance.api.crateApiRemoveReadingHistory(
+  comicId: comicId,
+  chapterId: chapterId,
+);
+
+/// Record a comic detail visit in reading history.
+Future<void> recordComicView({
+  required PlatformInt64 comicId,
+  required String comicName,
+  required String coverUrl,
+}) => RustLib.instance.api.crateApiRecordComicView(
+  comicId: comicId,
+  comicName: comicName,
+  coverUrl: coverUrl,
+);
 
 /// Clear all reading history.
 Future<void> clearReadingHistory() =>

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/src/rust/api.dart';
 
 /// Responsive list/grid for search-comic DTOs.
@@ -91,7 +92,7 @@ class ComicGridCard extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                         ),
                       )
-                    : Image.network(
+                    : FadeNetworkImage(
                         comic.coverUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stack) => ColoredBox(
@@ -172,7 +173,7 @@ class ComicRowCard extends StatelessWidget {
                             color: scheme.onSurfaceVariant,
                           ),
                         )
-                      : Image.network(
+                      : FadeNetworkImage(
                           comic.coverUrl,
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stack) => ColoredBox(

@@ -33,8 +33,8 @@ struct ReadingFile {
 const MAX_ENTRIES: usize = 200;
 
 /// Load progress for a chapter, if present.
-pub fn load(chapter_id: i64) -> Result<Option<ReadingProgress>, JmError> {
-    load_from(&file_path()?, chapter_id)
+pub fn load(comic_id: i64, chapter_id: i64) -> Result<Option<ReadingProgress>, JmError> {
+    load_from(&file_path()?, comic_id, chapter_id)
 }
 
 /// Save progress for a chapter, pruning old entries.
@@ -48,8 +48,26 @@ pub fn list(limit: u32) -> Result<Vec<ReadingProgress>, JmError> {
 }
 
 /// Remove one history entry. Returns whether an entry existed.
-pub fn remove(chapter_id: i64) -> Result<bool, JmError> {
-    remove_from(&file_path()?, chapter_id)
+pub fn remove(comic_id: i64, chapter_id: i64) -> Result<bool, JmError> {
+    remove_from(&file_path()?, comic_id, chapter_id)
+}
+
+/// Record that a comic detail page was opened.
+pub fn record_comic_view(
+    comic_id: i64,
+    comic_name: String,
+    cover_url: String,
+) -> Result<(), JmError> {
+    save(ReadingProgress {
+        chapter_id: 0,
+        comic_id,
+        page: 0,
+        total: 0,
+        updated_at: 0,
+        comic_name,
+        cover_url,
+        chapter_title: String::new(),
+    })
 }
 
 /// Remove every history entry.
@@ -57,15 +75,25 @@ pub fn clear() -> Result<(), JmError> {
     clear_at(&file_path()?)
 }
 
-fn load_from(path: &Path, chapter_id: i64) -> Result<Option<ReadingProgress>, JmError> {
+fn load_from(
+    path: &Path,
+    comic_id: i64,
+    chapter_id: i64,
+) -> Result<Option<ReadingProgress>, JmError> {
     let file = read_file_from(path)?;
-    Ok(file.entries.get(&chapter_id.to_string()).cloned())
+    let key = format!("{comic_id}:{chapter_id}");
+    Ok(file.entries.get(&key).cloned().or_else(|| {
+        file.entries
+            .values()
+            .find(|entry| entry.chapter_id == chapter_id && entry.comic_id == comic_id)
+            .cloned()
+    }))
 }
 
 fn save_to(path: &Path, mut progress: ReadingProgress) -> Result<(), JmError> {
     progress.updated_at = now_unix();
     let mut file = read_file_from(path)?;
-    let key = progress.chapter_id.to_string();
+    let key = format!("{}:{}", progress.comic_id, progress.chapter_id);
 
     if let Some(existing) = file.entries.get(&key) {
         if progress.comic_name.is_empty() {
@@ -99,9 +127,10 @@ fn list_from(path: &Path, limit: u32) -> Result<Vec<ReadingProgress>, JmError> {
     Ok(entries)
 }
 
-fn remove_from(path: &Path, chapter_id: i64) -> Result<bool, JmError> {
+fn remove_from(path: &Path, comic_id: i64, chapter_id: i64) -> Result<bool, JmError> {
     let mut file = read_file_from(path)?;
-    if file.entries.remove(&chapter_id.to_string()).is_none() {
+    let key = format!("{comic_id}:{chapter_id}");
+    if file.entries.remove(&key).is_none() {
         return Ok(false);
     }
     write_file_to(path, &file)?;
@@ -129,14 +158,23 @@ fn prune(file: &mut ReadingFile) {
 fn read_file_from(path: &Path) -> Result<ReadingFile, JmError> {
     if !path.exists() {
         return Ok(ReadingFile {
-            schema_version: 1,
+            schema_version: 2,
             entries: BTreeMap::new(),
         });
     }
     let bytes = std::fs::read(path).map_err(|err| JmError::Storage(err.to_string()))?;
-    serde_json::from_slice(&bytes).map_err(|err| {
+    let mut file: ReadingFile = serde_json::from_slice(&bytes).map_err(|err| {
         JmError::Storage(format!("parse reading progress {}: {err}", path.display()))
-    })
+    })?;
+    if file.schema_version < 2 || file.entries.keys().any(|key| !key.contains(':')) {
+        let old = std::mem::take(&mut file.entries);
+        for (_, entry) in old {
+            file.entries
+                .insert(format!("{}:{}", entry.comic_id, entry.chapter_id), entry);
+        }
+        file.schema_version = 2;
+    }
+    Ok(file)
 }
 
 fn write_file_to(path: &Path, file: &ReadingFile) -> Result<(), JmError> {
@@ -189,7 +227,7 @@ mod tests {
             entries: BTreeMap::new(),
         };
         for (id, updated) in [(1, 10), (2, 30), (3, 20)] {
-            file.entries.insert(id.to_string(), entry(id, updated));
+            file.entries.insert(format!("7:{id}"), entry(id, updated));
         }
         write_file_to(&path, &file).unwrap();
 
@@ -218,7 +256,7 @@ mod tests {
         next.page = 9;
         save_to(&path, next).unwrap();
 
-        let loaded = load_from(&path, 1).unwrap().unwrap();
+        let loaded = load_from(&path, 7, 1).unwrap().unwrap();
         assert_eq!(loaded.page, 9);
         assert_eq!(loaded.comic_name, "Comic 1");
         assert_eq!(loaded.cover_url, "cover");
@@ -236,7 +274,7 @@ mod tests {
         )
         .unwrap();
 
-        let loaded = load_from(&path, 5).unwrap().unwrap();
+        let loaded = load_from(&path, 7, 5).unwrap().unwrap();
         assert_eq!(loaded.page, 2);
         assert!(loaded.comic_name.is_empty());
         assert!(loaded.cover_url.is_empty());
@@ -246,13 +284,39 @@ mod tests {
     }
 
     #[test]
+    fn detail_view_is_a_history_entry() {
+        let path = temp_path("detail");
+        save_to(
+            &path,
+            ReadingProgress {
+                chapter_id: 0,
+                comic_id: 7,
+                page: 0,
+                total: 0,
+                updated_at: 0,
+                comic_name: "Comic".to_owned(),
+                cover_url: "cover".to_owned(),
+                chapter_title: String::new(),
+            },
+        )
+        .unwrap();
+        let list = list_from(&path, 10).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].chapter_id, 0);
+        assert_eq!(list[0].comic_id, 7);
+        assert_eq!(list[0].comic_name, "Comic");
+        assert_eq!(list[0].page, 0);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
     fn remove_and_clear_history() {
         let path = temp_path("clear");
         save_to(&path, entry(1, 0)).unwrap();
         save_to(&path, entry(2, 0)).unwrap();
 
-        assert!(remove_from(&path, 1).unwrap());
-        assert!(!remove_from(&path, 99).unwrap());
+        assert!(remove_from(&path, 7, 1).unwrap());
+        assert!(!remove_from(&path, 7, 99).unwrap());
         assert_eq!(list_from(&path, 10).unwrap().len(), 1);
 
         clear_at(&path).unwrap();
