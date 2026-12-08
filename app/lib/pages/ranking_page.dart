@@ -11,14 +11,17 @@ import 'package:m18c/widgets/settings_widgets.dart';
 
 enum RankingPeriod { day, week, month }
 
-class RankingPage extends StatefulWidget {
-  const RankingPage({super.key});
+class RankingView extends StatefulWidget {
+  const RankingView({super.key, this.active = false});
+
+  final bool active;
 
   @override
-  State<RankingPage> createState() => _RankingPageState();
+  State<RankingView> createState() => _RankingViewState();
 }
 
-class _RankingPageState extends State<RankingPage> {
+class _RankingViewState extends State<RankingView> {
+  bool _loaded = false;
   List<SearchComicDto> _comics = const [];
   bool _loading = false;
   bool _loadingMore = false;
@@ -31,6 +34,18 @@ class _RankingPageState extends State<RankingPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.active) _ensureLoaded();
+  }
+
+  @override
+  void didUpdateWidget(covariant RankingView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active) _ensureLoaded();
+  }
+
+  void _ensureLoaded() {
+    if (_loaded) return;
+    _loaded = true;
     _load(1);
   }
 
@@ -100,128 +115,138 @@ class _RankingPageState extends State<RankingPage> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final controller = SettingsScope.of(context);
+    final theme = Theme.of(context);
     final columns = columnsFor(controller, ComicSurface.home, context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(strings.t('Rankings', '排行榜')),
-        actions: [
-          ColumnPickerButton(
-            value: layoutValue(controller.settings.layout, ComicSurface.home),
-            onChanged: (value) =>
-                setColumns(controller, ComicSurface.home, value),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  strings.t('Rankings', '排行榜'),
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
+              ColumnPickerButton(
+                value: layoutValue(
+                  controller.settings.layout,
+                  ComicSurface.home,
+                ),
+                onChanged: (value) =>
+                    setColumns(controller, ComicSurface.home, value),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: SegmentedButton<RankingPeriod>(
-              segments: [
-                ButtonSegment(
-                  value: RankingPeriod.day,
-                  label: Text(strings.t('Day', '日榜')),
-                ),
-                ButtonSegment(
-                  value: RankingPeriod.week,
-                  label: Text(strings.t('Week', '周榜')),
-                ),
-                ButtonSegment(
-                  value: RankingPeriod.month,
-                  label: Text(strings.t('Month', '月榜')),
-                ),
-              ],
-              selected: {_period},
-              onSelectionChanged: (selected) => _selectPeriod(selected.first),
-            ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: SegmentedButton<RankingPeriod>(
+            segments: [
+              ButtonSegment(
+                value: RankingPeriod.day,
+                label: Text(strings.t('Day', '日榜')),
+              ),
+              ButtonSegment(
+                value: RankingPeriod.week,
+                label: Text(strings.t('Week', '周榜')),
+              ),
+              ButtonSegment(
+                value: RankingPeriod.month,
+                label: Text(strings.t('Month', '月榜')),
+              ),
+            ],
+            selected: {_period},
+            onSelectionChanged: (selected) => _selectPeriod(selected.first),
           ),
-          Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
-              child: RefreshIndicator(
-                onRefresh: () => _load(1),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (_error != null)
-                      Card(
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        child: ListTile(
-                          leading: const Icon(Icons.error_outline),
-                          title: Text(strings.t('Failed to load', '加载失败')),
-                          subtitle: SelectableText(_error!),
-                          trailing: IconButton(
-                            tooltip: strings.t('Retry', '重试'),
-                            onPressed: () => _load(1),
-                            icon: const Icon(Icons.refresh),
-                          ),
+        ),
+        Expanded(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: RefreshIndicator(
+              onRefresh: () => _load(1),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_error != null)
+                    Card(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      child: ListTile(
+                        leading: const Icon(Icons.error_outline),
+                        title: Text(strings.t('Failed to load', '加载失败')),
+                        subtitle: SelectableText(_error!),
+                        trailing: IconButton(
+                          tooltip: strings.t('Retry', '重试'),
+                          onPressed: () => _load(1),
+                          icon: const Icon(Icons.refresh),
                         ),
                       ),
-                    if (_loading && _comics.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 64),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (!_loading && _comics.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 64),
-                        child: Center(
-                          child: Text(
-                            strings.t('No comics found', '没有找到漫画'),
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                          ),
-                        ),
-                      )
-                    else
-                      ComicList(
-                        comics: _comics,
-                        columns: columns,
-                        onTap: (comic) {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ComicDetailPage(
-                                comicId: comic.id.toInt(),
-                                initialName: comic.name,
-                                initialCoverUrl: comic.coverUrl,
+                    ),
+                  if (_loading && _comics.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 64),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (!_loading && _comics.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 64),
+                      child: Center(
+                        child: Text(
+                          strings.t('No comics found', '没有找到漫画'),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
+                        ),
+                      ),
+                    )
+                  else
+                    ComicList(
+                      comics: _comics,
+                      columns: columns,
+                      onTap: (comic) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ComicDetailPage(
+                              comicId: comic.id.toInt(),
+                              initialName: comic.name,
+                              initialCoverUrl: comic.coverUrl,
                             ),
-                          );
-                        },
-                      ),
-                    if (_loadingMore)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
                           ),
-                        ),
-                      )
-                    else if (_hasMore)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Center(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _load(_page + 1),
-                            icon: const Icon(Icons.expand_more),
-                            label: Text(strings.t('Load more', '加载更多')),
-                          ),
+                        );
+                      },
+                    ),
+                  if (_loadingMore)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       ),
-                  ],
-                ),
+                    )
+                  else if (_hasMore)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Center(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _load(_page + 1),
+                          icon: const Icon(Icons.expand_more),
+                          label: Text(strings.t('Load more', '加载更多')),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

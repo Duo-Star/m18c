@@ -22,8 +22,19 @@ class DownloadMonitor extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
 
-  int get activeCount => _jobs
-      .where((job) => job.status == 'running' || job.status == 'queued')
+  int get runningCount => _jobs.where((job) => job.status == 'running').length;
+  int get queuedCount => _jobs.where((job) => job.status == 'queued').length;
+  int get pausedCount => _jobs.where((job) => job.status == 'paused').length;
+  int get failedCount => _jobs.where((job) => job.status == 'failed').length;
+  int get activeCount => runningCount + queuedCount;
+  int get unfinishedCount => _jobs
+      .where(
+        (job) =>
+            job.status == 'running' ||
+            job.status == 'queued' ||
+            job.status == 'paused' ||
+            job.status == 'failed',
+      )
       .length;
 
   void start() {

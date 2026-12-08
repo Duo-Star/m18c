@@ -3,8 +3,6 @@ import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/pages/comic_detail_page.dart';
 import 'package:m18c/pages/promote_list_page.dart';
-import 'package:m18c/pages/ranking_page.dart';
-import 'package:m18c/pages/serialization_page.dart';
 import 'package:m18c/settings/layout_settings.dart';
 import 'package:m18c/settings/settings_controller.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -17,11 +15,15 @@ class HomeView extends StatefulWidget {
     required this.controller,
     required this.onSearchTap,
     required this.onWeeklyTap,
+    required this.onRankingTap,
+    required this.onSerializationTap,
   });
 
   final SettingsController controller;
   final VoidCallback onSearchTap;
   final VoidCallback onWeeklyTap;
+  final VoidCallback onRankingTap;
+  final VoidCallback onSerializationTap;
 
   @override
   State<HomeView> createState() => _HomeViewState();
@@ -160,49 +162,32 @@ class _HomeViewState extends State<HomeView> {
             ),
           ),
           const SizedBox(height: 14),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: Icon(Icons.calendar_month, color: scheme.primary),
-              title: Text(strings.t('Weekly picks', '每周必看')),
-              subtitle: Text(
-                strings.t('Browse the weekly selection', '浏览本周精选'),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: widget.onWeeklyTap,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: Icon(Icons.leaderboard_outlined, color: scheme.primary),
-              title: Text(strings.t('Rankings', '排行榜')),
-              subtitle: Text(
-                strings.t('Day, week and month rankings', '日榜 / 周榜 / 月榜'),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const RankingPage()),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: Icon(Icons.update, color: scheme.primary),
-              title: Text(strings.t('Serialization', '连载更新')),
-              subtitle: Text(
-                strings.t('Browse updates by weekday', '按星期浏览连载更新'),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SerializationPage(),
+          Row(
+            children: [
+              Expanded(
+                child: _DiscoveryButton(
+                  icon: Icons.calendar_month,
+                  label: strings.t('Weekly', '每周'),
+                  onTap: widget.onWeeklyTap,
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _DiscoveryButton(
+                  icon: Icons.leaderboard_outlined,
+                  label: strings.t('Rankings', '排行榜'),
+                  onTap: widget.onRankingTap,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _DiscoveryButton(
+                  icon: Icons.update,
+                  label: strings.t('Serialization', '连载'),
+                  onTap: widget.onSerializationTap,
+                ),
+              ),
+            ],
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
@@ -300,6 +285,46 @@ class _HomeViewState extends State<HomeView> {
           ],
           const SizedBox(height: 32),
         ],
+      ),
+    );
+  }
+}
+
+class _DiscoveryButton extends StatelessWidget {
+  const _DiscoveryButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+          child: Column(
+            children: [
+              Icon(icon, color: scheme.primary, size: 26),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -76,6 +76,49 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _openDownloads() {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage()));
+  }
+
+  String _downloadTooltip(AppStrings strings, DownloadMonitor monitor) {
+    final parts = <String>[];
+    if (monitor.runningCount > 0) {
+      parts.add(
+        strings.t(
+          '${monitor.runningCount} downloading',
+          '${monitor.runningCount} 个下载中',
+        ),
+      );
+    }
+    if (monitor.queuedCount > 0) {
+      parts.add(
+        strings.t(
+          '${monitor.queuedCount} queued',
+          '${monitor.queuedCount} 个排队',
+        ),
+      );
+    }
+    if (monitor.pausedCount > 0) {
+      parts.add(
+        strings.t(
+          '${monitor.pausedCount} paused',
+          '${monitor.pausedCount} 个暂停',
+        ),
+      );
+    }
+    if (monitor.failedCount > 0) {
+      parts.add(
+        strings.t(
+          '${monitor.failedCount} failed',
+          '${monitor.failedCount} 个失败',
+        ),
+      );
+    }
+    final title = strings.t('Downloads', '下载');
+    return parts.isEmpty ? title : '$title · ${parts.join(' · ')}';
+  }
+
   void _selectDestination(int value) {
     setState(() => _index = value);
     if (value == 2 && RefreshFlags.instance.libraryDirty) {
@@ -117,12 +160,6 @@ class _AppShellState extends State<AppShell> {
       selectedIcon: Icons.collections_bookmark,
     ),
     _Destination(
-      label: 'Downloads',
-      labelZh: '下载',
-      icon: Icons.download_outlined,
-      selectedIcon: Icons.download,
-    ),
-    _Destination(
       label: 'Settings',
       labelZh: '设置',
       icon: Icons.settings_outlined,
@@ -138,7 +175,6 @@ class _AppShellState extends State<AppShell> {
       SearchTabsPage(controller: widget.settingsController),
       FavoritesPage(key: _favoritesKey, controller: widget.settingsController),
       LibraryPage(key: _libraryKey, controller: widget.settingsController),
-      const DownloadsPage(),
       SettingsPage(controller: widget.settingsController),
     ];
     final page = IndexedStack(index: _index, children: pages);
@@ -147,6 +183,29 @@ class _AppShellState extends State<AppShell> {
       appBar: AppBar(
         title: const Text('m18c'),
         actions: [
+          ListenableBuilder(
+            listenable: DownloadMonitor.instance,
+            builder: (context, _) {
+              final monitor = DownloadMonitor.instance;
+              final count = monitor.unfinishedCount;
+              final scheme = Theme.of(context).colorScheme;
+              final color = monitor.failedCount > 0
+                  ? scheme.error
+                  : monitor.activeCount > 0
+                  ? scheme.primary
+                  : scheme.tertiary;
+              return Badge(
+                isLabelVisible: count > 0,
+                backgroundColor: color,
+                label: Text(count > 99 ? '99+' : '$count'),
+                child: IconButton(
+                  tooltip: _downloadTooltip(strings, monitor),
+                  onPressed: _openDownloads,
+                  icon: const Icon(Icons.download_outlined),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: widget.isDark
                 ? strings.t('Switch to light', '切换到日间')

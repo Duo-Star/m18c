@@ -158,156 +158,150 @@ class _DownloadsPageState extends State<DownloadsPage> {
         .length;
 
     final strings = AppStrings.of(context);
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.t('Downloads', '下载'),
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      active == 0
-                          ? strings.t(
-                              '${jobs.length} chapter(s)',
-                              '${jobs.length} 个章节',
-                            )
-                          : strings.t(
-                              '${jobs.length} chapter(s) · $active active',
-                              '${jobs.length} 个章节 · $active 个进行中',
-                            ),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: strings.t('Refresh', '刷新'),
-                onPressed: _load,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(strings.t('Downloads', '下载')),
+        actions: [
+          IconButton(
+            tooltip: strings.t('Refresh', '刷新'),
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
           ),
-          if (_selecting) ...[
-            const SizedBox(height: 12),
-            SelectionBar(
-              count: _selected.length,
-              onClose: _exitSelection,
-              onSelectAll: _selectAll,
-              actions: [
-                IconButton(
-                  tooltip: strings.t('Pause', '暂停'),
-                  onPressed:
-                      _selected.any(
-                        (id) => _jobs.any(
-                          (job) =>
-                              job.id == id &&
-                              (job.status == 'running' ||
-                                  job.status == 'queued'),
-                        ),
-                      )
-                      ? () => _runBatch(
-                          (ids) => pauseDownloads(ids: ids),
-                          (count) => strings.t(
-                            'Paused $count task(s).',
-                            '已暂停 $count 个任务。',
-                          ),
-                        )
-                      : null,
-                  icon: const Icon(Icons.pause_circle_outline),
-                ),
-                IconButton(
-                  tooltip: strings.t('Resume', '继续'),
-                  onPressed:
-                      _selected.any(
-                        (id) => _jobs.any(
-                          (job) =>
-                              job.id == id &&
-                              (job.status == 'paused' ||
-                                  job.status == 'failed'),
-                        ),
-                      )
-                      ? () => _runBatch(
-                          (ids) => resumeDownloads(ids: ids),
-                          (count) => strings.t(
-                            'Resumed $count task(s).',
-                            '已继续 $count 个任务。',
-                          ),
-                        )
-                      : null,
-                  icon: const Icon(Icons.play_arrow),
-                ),
-                IconButton(
-                  tooltip: strings.t('Remove', '删除'),
-                  onPressed: _removeSelected,
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 16),
-          if (_error != null)
-            Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: SelectableText(_error!),
-              ),
-            ),
-          if (_loading && jobs.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 64),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (jobs.isEmpty)
-            _EmptyDownloads()
-          else
-            for (final job in jobs) ...[
-              _DownloadCard(
-                job: job,
-                selecting: _selecting,
-                selected: _selected.contains(job.id),
-                onTap: _selecting ? () => _toggleSelection(job.id) : null,
-                onLongPress: () => _toggleSelection(job.id),
-                onPause: job.status == 'running' || job.status == 'queued'
-                    ? () => _action(
-                        () => pauseDownload(id: job.id),
-                        strings.t('Could not pause this download.', '无法暂停该下载。'),
-                      )
-                    : null,
-                onResume: job.status == 'paused'
-                    ? () => _action(
-                        () => resumeDownload(id: job.id),
-                        strings.t(
-                          'Could not resume this download.',
-                          '无法继续该下载。',
-                        ),
-                      )
-                    : job.status == 'failed'
-                    ? () => _action(
-                        () => resumeDownload(id: job.id),
-                        strings.t('Could not retry this download.', '无法重试该下载。'),
-                      )
-                    : null,
-                onRemove: () => _action(
-                  () => removeDownload(id: job.id),
-                  strings.t('Could not remove this download.', '无法删除该下载。'),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          const SizedBox(height: 24),
         ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              active == 0
+                  ? strings.t('${jobs.length} chapter(s)', '${jobs.length} 个章节')
+                  : strings.t(
+                      '${jobs.length} chapter(s) · $active active',
+                      '${jobs.length} 个章节 · $active 个进行中',
+                    ),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (_selecting) ...[
+              const SizedBox(height: 12),
+              SelectionBar(
+                count: _selected.length,
+                onClose: _exitSelection,
+                onSelectAll: _selectAll,
+                actions: [
+                  IconButton(
+                    tooltip: strings.t('Pause', '暂停'),
+                    onPressed:
+                        _selected.any(
+                          (id) => _jobs.any(
+                            (job) =>
+                                job.id == id &&
+                                (job.status == 'running' ||
+                                    job.status == 'queued'),
+                          ),
+                        )
+                        ? () => _runBatch(
+                            (ids) => pauseDownloads(ids: ids),
+                            (count) => strings.t(
+                              'Paused $count task(s).',
+                              '已暂停 $count 个任务。',
+                            ),
+                          )
+                        : null,
+                    icon: const Icon(Icons.pause_circle_outline),
+                  ),
+                  IconButton(
+                    tooltip: strings.t('Resume', '继续'),
+                    onPressed:
+                        _selected.any(
+                          (id) => _jobs.any(
+                            (job) =>
+                                job.id == id &&
+                                (job.status == 'paused' ||
+                                    job.status == 'failed'),
+                          ),
+                        )
+                        ? () => _runBatch(
+                            (ids) => resumeDownloads(ids: ids),
+                            (count) => strings.t(
+                              'Resumed $count task(s).',
+                              '已继续 $count 个任务。',
+                            ),
+                          )
+                        : null,
+                    icon: const Icon(Icons.play_arrow),
+                  ),
+                  IconButton(
+                    tooltip: strings.t('Remove', '删除'),
+                    onPressed: _removeSelected,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+            if (_error != null)
+              Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SelectableText(_error!),
+                ),
+              ),
+            if (_loading && jobs.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 64),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (jobs.isEmpty)
+              _EmptyDownloads()
+            else
+              for (final job in jobs) ...[
+                _DownloadCard(
+                  job: job,
+                  selecting: _selecting,
+                  selected: _selected.contains(job.id),
+                  onTap: _selecting ? () => _toggleSelection(job.id) : null,
+                  onLongPress: () => _toggleSelection(job.id),
+                  onPause: job.status == 'running' || job.status == 'queued'
+                      ? () => _action(
+                          () => pauseDownload(id: job.id),
+                          strings.t(
+                            'Could not pause this download.',
+                            '无法暂停该下载。',
+                          ),
+                        )
+                      : null,
+                  onResume: job.status == 'paused'
+                      ? () => _action(
+                          () => resumeDownload(id: job.id),
+                          strings.t(
+                            'Could not resume this download.',
+                            '无法继续该下载。',
+                          ),
+                        )
+                      : job.status == 'failed'
+                      ? () => _action(
+                          () => resumeDownload(id: job.id),
+                          strings.t(
+                            'Could not retry this download.',
+                            '无法重试该下载。',
+                          ),
+                        )
+                      : null,
+                  onRemove: () => _action(
+                    () => removeDownload(id: job.id),
+                    strings.t('Could not remove this download.', '无法删除该下载。'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
   }

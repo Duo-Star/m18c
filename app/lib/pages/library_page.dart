@@ -245,7 +245,7 @@ class LibraryPageState extends State<LibraryPage> {
               ),
               ButtonSegment(
                 value: 2,
-                label: Text(strings.t('Bookmarks', '书签')),
+                label: Text(strings.t('Local bookmarks', '本地书签')),
                 icon: const Icon(Icons.bookmark_border),
               ),
             ],

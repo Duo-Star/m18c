@@ -131,6 +131,9 @@ void main() {
     expect(find.text('已暂停'), findsOneWidget);
     expect(find.textContaining(_comicName), findsWidgets);
 
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
     await tester.tap(find.byIcon(Icons.settings_outlined).last);
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
