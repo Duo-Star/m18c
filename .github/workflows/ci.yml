@@ -228,9 +228,23 @@ jobs:
           notes='很高兴发布更新！
 
           m18c - 18Comic（JM）阅读和多线程下载器，Flutter M3 界面与 Rust 核心，适用于 Android 和 Linux'
+          prerelease=false
+          case "$tag" in
+            *-*) prerelease=true ;;
+          esac
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
-            gh release edit "$tag" --notes "$notes" --latest
+            if $prerelease; then
+              gh release edit "$tag" --notes "$notes" --prerelease --latest=false
+            else
+              gh release edit "$tag" --notes "$notes" --latest
+            fi
+          elif $prerelease; then
+            gh release create "$tag" dist/* \
+              --title "m18c ${tag}" \
+              --notes "$notes" \
+              --prerelease \
+              --target "${GITHUB_SHA}"
           else
             gh release create "$tag" dist/* \
               --title "m18c ${tag}" \
