@@ -190,7 +190,7 @@ class _HomeViewState extends State<HomeView> {
             _SectionHeading(
               title: section.title,
               trailing: '${section.comics.length}',
-              action: TextButton(
+              action: TextButton.icon(
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -201,7 +201,8 @@ class _HomeViewState extends State<HomeView> {
                     ),
                   );
                 },
-                child: Text(strings.t('View all', '查看全部')),
+                icon: const Icon(Icons.chevron_right, size: 18),
+                label: Text(strings.t('View all', '查看全部')),
               ),
             ),
             const SizedBox(height: 8),

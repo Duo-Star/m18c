@@ -11,19 +11,43 @@ Future<void> showTagSearchSheet({
   required BuildContext context,
   required String tag,
 }) {
+  return showKeywordSearchSheet(
+    context: context,
+    keyword: tag,
+    heading: '#$tag',
+  );
+}
+
+Future<void> showAuthorSearchSheet({
+  required BuildContext context,
+  required String author,
+}) {
+  return showKeywordSearchSheet(
+    context: context,
+    keyword: author,
+    heading: author,
+  );
+}
+
+Future<void> showKeywordSearchSheet({
+  required BuildContext context,
+  required String keyword,
+  required String heading,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => _TagSearchSheet(tag: tag),
+    builder: (_) => _TagSearchSheet(keyword: keyword, heading: heading),
   );
 }
 
 class _TagSearchSheet extends StatefulWidget {
-  const _TagSearchSheet({required this.tag});
+  const _TagSearchSheet({required this.keyword, required this.heading});
 
-  final String tag;
+  final String keyword;
+  final String heading;
 
   @override
   State<_TagSearchSheet> createState() => _TagSearchSheetState();
@@ -54,7 +78,7 @@ class _TagSearchSheetState extends State<_TagSearchSheet> {
     });
     try {
       final result = await searchComics(
-        keyword: widget.tag,
+        keyword: widget.keyword,
         page: page,
         sort: 'latest',
       );
@@ -104,7 +128,7 @@ class _TagSearchSheetState extends State<_TagSearchSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        '#${widget.tag}',
+                        widget.heading,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleLarge,
@@ -128,8 +152,8 @@ class _TagSearchSheetState extends State<_TagSearchSheet> {
                 const SizedBox(height: 4),
                 Text(
                   strings.t(
-                    'Comics tagged “${widget.tag}”',
-                    '关键词为“${widget.tag}”的漫画',
+                    'Search results for “${widget.keyword}”',
+                    '关键词为“${widget.keyword}”的搜索结果',
                   ),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,

@@ -48,7 +48,9 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   bool _queueing = false;
   bool _favorite = false;
   bool _selectingChapters = false;
+  bool _chaptersExpanded = false;
   bool _viewRecorded = false;
+  List<BookmarkDto> _bookmarks = const [];
   final _selectedChapters = <int>{};
 
   @override
@@ -56,6 +58,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     super.initState();
     _scrollController.addListener(_onScroll);
     _load();
+    unawaited(_loadBookmarks());
   }
 
   @override
@@ -64,6 +67,58 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       ..removeListener(_onScroll)
       ..dispose();
     super.dispose();
+  }
+
+  Future<void> _loadBookmarks() async {
+    try {
+      final bookmarks = await listBookmarks();
+      if (!mounted) return;
+      setState(() => _bookmarks = bookmarks);
+    } catch (_) {
+      // Bookmarks are optional.
+    }
+  }
+
+  bool get _comicBookmarked => _bookmarks.any(
+    (bookmark) =>
+        bookmark.comicId == widget.comicId &&
+        bookmark.chapterId.toInt() == 0 &&
+        bookmark.page == 0,
+  );
+
+  Future<void> _toggleComicBookmark() async {
+    final comic = _comic;
+    if (comic == null) return;
+    try {
+      if (_comicBookmarked) {
+        await removeBookmark(comicId: comic.id, chapterId: 0, page: 0);
+      } else {
+        await addBookmark(
+          comicId: comic.id,
+          chapterId: 0,
+          page: 0,
+          comicName: comic.name,
+          chapterTitle: '',
+          coverUrl: comic.coverUrl,
+        );
+      }
+      RefreshFlags.instance.markLibraryDirty();
+      await _loadBookmarks();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _comicBookmarked
+                ? AppStrings.of(context).t('Bookmark added', '已加入书签')
+                : AppStrings.of(context).t('Bookmark removed', '已删除书签'),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   void _onScroll() {
@@ -401,9 +456,14 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
             ),
           ),
           IconButton(
-            tooltip: strings.t('Refresh', '刷新'),
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
+            tooltip: strings.t('Bookmark this comic', '收藏这部漫画为书签'),
+            onPressed: _comic == null ? null : _toggleComicBookmark,
+            icon: Icon(
+              _comicBookmarked ? Icons.bookmark : Icons.bookmark_border,
+              color: _comicBookmarked
+                  ? Theme.of(context).colorScheme.primary
+                  : null,
+            ),
           ),
           IconButton(
             tooltip: strings.t('Download all chapters', '下载全部章节'),
@@ -541,69 +601,104 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
               ),
             )
           else
-            for (final chapter in comic.chapters)
-              Card(
-                clipBehavior: Clip.antiAlias,
-                color: _selectedChapters.contains(chapter.id.toInt())
-                    ? Theme.of(context).colorScheme.secondaryContainer
-                    : null,
-                child: ListTile(
-                  leading: _selectingChapters
-                      ? Checkbox(
-                          value: _selectedChapters.contains(chapter.id.toInt()),
-                          onChanged: (_) =>
-                              _toggleChapterSelection(chapter.id.toInt()),
-                        )
-                      : CircleAvatar(child: Text('${chapter.order}')),
-                  title: Text(
-                    chapter.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    strings.t(
-                      'chapter id ${chapter.id}',
-                      '章节 ID ${chapter.id}',
-                    ),
-                  ),
-                  trailing: _selectingChapters
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: strings.t('Download chapter', '下载章节'),
-                              onPressed: () => _downloadChapter(comic, chapter),
-                              icon: const Icon(
-                                Icons.download_outlined,
-                                size: 20,
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              child: Column(
+                children: [
+                  for (final chapter
+                      in (_chaptersExpanded
+                          ? comic.chapters
+                          : comic.chapters.take(5)))
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      color: _selectedChapters.contains(chapter.id.toInt())
+                          ? Theme.of(context).colorScheme.secondaryContainer
+                          : null,
+                      child: ListTile(
+                        leading: _selectingChapters
+                            ? Checkbox(
+                                value: _selectedChapters.contains(
+                                  chapter.id.toInt(),
+                                ),
+                                onChanged: (_) =>
+                                    _toggleChapterSelection(chapter.id.toInt()),
+                              )
+                            : CircleAvatar(child: Text('${chapter.order}')),
+                        title: Text(
+                          chapter.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          strings.t(
+                            'chapter id ${chapter.id}',
+                            '章节 ID ${chapter.id}',
+                          ),
+                        ),
+                        trailing: _selectingChapters
+                            ? null
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: strings.t(
+                                      'Download chapter',
+                                      '下载章节',
+                                    ),
+                                    onPressed: () =>
+                                        _downloadChapter(comic, chapter),
+                                    icon: const Icon(
+                                      Icons.download_outlined,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const Icon(Icons.chevron_right),
+                                ],
+                              ),
+                        onLongPress: () =>
+                            _toggleChapterSelection(chapter.id.toInt()),
+                        onTap: () {
+                          if (_selectingChapters) {
+                            _toggleChapterSelection(chapter.id.toInt());
+                            return;
+                          }
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ChapterReaderPage(
+                                chapterId: chapter.id.toInt(),
+                                comicId: comic.id.toInt(),
+                                chapterTitle: chapter.title,
+                                comicName: comic.name,
+                                comicCoverUrl: comic.coverUrl,
+                                chapters: comic.chapters,
                               ),
                             ),
-                            const Icon(Icons.chevron_right),
-                          ],
-                        ),
-                  onLongPress: () =>
-                      _toggleChapterSelection(chapter.id.toInt()),
-                  onTap: () {
-                    if (_selectingChapters) {
-                      _toggleChapterSelection(chapter.id.toInt());
-                      return;
-                    }
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ChapterReaderPage(
-                          chapterId: chapter.id.toInt(),
-                          comicId: comic.id.toInt(),
-                          chapterTitle: chapter.title,
-                          comicName: comic.name,
-                          comicCoverUrl: comic.coverUrl,
-                          chapters: comic.chapters,
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                    ),
+                ],
+              ),
+            ),
+          if (comic.chapters.length > 5)
+            Center(
+              child: TextButton.icon(
+                onPressed: () =>
+                    setState(() => _chaptersExpanded = !_chaptersExpanded),
+                icon: Icon(
+                  _chaptersExpanded ? Icons.expand_less : Icons.expand_more,
+                ),
+                label: Text(
+                  _chaptersExpanded
+                      ? strings.t('Collapse', '收起')
+                      : strings.t(
+                          'Show all ${comic.chapters.length} chapters',
+                          '展开全部 ${comic.chapters.length} 章',
+                        ),
                 ),
               ),
+            ),
           if (_related.isNotEmpty || _relatedLoading) ...[
             const SizedBox(height: 24),
             _SectionTitle(
@@ -702,9 +797,27 @@ class _Header extends StatelessWidget {
         Text(comic.name, style: theme.textTheme.headlineSmall),
         const SizedBox(height: 8),
         if (comic.author.isNotEmpty)
-          Text(
-            comic.author.join(', '),
-            style: theme.textTheme.titleSmall?.copyWith(color: scheme.primary),
+          Wrap(
+            spacing: 4,
+            runSpacing: 2,
+            children: [
+              for (final author in comic.author)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () =>
+                      showAuthorSearchSheet(context: context, author: author),
+                  child: Text(
+                    author,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+            ],
           ),
         const SizedBox(height: 12),
         if (comic.tags.isNotEmpty)

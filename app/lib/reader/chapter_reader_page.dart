@@ -218,6 +218,31 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
     final chapter = _chapter;
     if (chapter == null) return;
     final title = widget.chapterTitle ?? chapter.title;
+    final pageSaved = _hasBookmark(widget.chapterId, _currentPage);
+    final chapterSaved = _hasBookmark(widget.chapterId, 0);
+    final comicSaved = _hasBookmark(0, 0);
+    final scheme = Theme.of(context).colorScheme;
+    Widget tile({
+      required IconData icon,
+      required bool saved,
+      required String label,
+      required String value,
+      required String subtitle,
+    }) {
+      return ListTile(
+        leading: Icon(
+          saved ? Icons.bookmark : icon,
+          color: saved ? scheme.primary : null,
+        ),
+        title: Text(label),
+        subtitle: Text(subtitle),
+        trailing: saved
+            ? Icon(Icons.check_circle, color: scheme.primary, size: 20)
+            : null,
+        onTap: () => Navigator.of(context).pop(value),
+      );
+    }
+
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -225,20 +250,32 @@ class _ChapterReaderPageState extends State<ChapterReaderPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.bookmark_add_outlined),
-              title: Text(AppStrings.of(context).t('This page', '本页')),
-              onTap: () => Navigator.of(sheetContext).pop('page'),
+            tile(
+              icon: Icons.bookmark_border,
+              saved: pageSaved,
+              label: AppStrings.of(context).t('This page', '本页'),
+              value: 'page',
+              subtitle: pageSaved
+                  ? AppStrings.of(context).t('Saved', '已加入书签')
+                  : AppStrings.of(context).t('Add bookmark', '加入书签'),
             ),
-            ListTile(
-              leading: const Icon(Icons.bookmarks_outlined),
-              title: Text(AppStrings.of(context).t('This chapter', '本章')),
-              onTap: () => Navigator.of(sheetContext).pop('chapter'),
+            tile(
+              icon: Icons.bookmarks_outlined,
+              saved: chapterSaved,
+              label: AppStrings.of(context).t('This chapter', '本章'),
+              value: 'chapter',
+              subtitle: chapterSaved
+                  ? AppStrings.of(context).t('Saved', '已加入书签')
+                  : AppStrings.of(context).t('Add bookmark', '加入书签'),
             ),
-            ListTile(
-              leading: const Icon(Icons.menu_book_outlined),
-              title: Text(AppStrings.of(context).t('This comic', '这部漫画')),
-              onTap: () => Navigator.of(sheetContext).pop('comic'),
+            tile(
+              icon: Icons.menu_book_outlined,
+              saved: comicSaved,
+              label: AppStrings.of(context).t('This comic', '这部漫画'),
+              value: 'comic',
+              subtitle: comicSaved
+                  ? AppStrings.of(context).t('Saved', '已加入书签')
+                  : AppStrings.of(context).t('Add bookmark', '加入书签'),
             ),
           ],
         ),

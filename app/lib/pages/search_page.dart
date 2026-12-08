@@ -15,12 +15,13 @@ class SearchPage extends StatefulWidget {
   final SettingsController controller;
 
   @override
-  State<SearchPage> createState() => _SearchPageState();
+  State<SearchPage> createState() => SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class SearchPageState extends State<SearchPage> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
+  final _focusNode = FocusNode();
 
   _SortOption _sort = _sortOptions.first;
   SearchPageDto? _page;
@@ -46,7 +47,16 @@ class _SearchPageState extends State<SearchPage> {
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
+    _focusNode.dispose();
     super.dispose();
+  }
+
+  void focusSearch() {
+    _focusNode.requestFocus();
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _controller.text.length,
+    );
   }
 
   Future<void> _loadHistory() async {
@@ -145,6 +155,7 @@ class _SearchPageState extends State<SearchPage> {
             Expanded(
               child: TextField(
                 controller: _controller,
+                focusNode: _focusNode,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _search(),
                 decoration: InputDecoration(

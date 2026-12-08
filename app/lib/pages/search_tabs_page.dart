@@ -16,6 +16,14 @@ class SearchTabsPage extends StatefulWidget {
 
 class _SearchTabsPageState extends State<SearchTabsPage> {
   int _index = 0;
+  final _searchKey = GlobalKey<SearchPageState>();
+
+  void _openSearch() {
+    setState(() => _index = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _searchKey.currentState?.focusSearch();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,10 +64,10 @@ class _SearchTabsPageState extends State<SearchTabsPage> {
             children: [
               HomeView(
                 controller: widget.controller,
-                onSearchTap: () => setState(() => _index = 1),
+                onSearchTap: _openSearch,
                 onWeeklyTap: () => setState(() => _index = 2),
               ),
-              SearchPage(controller: widget.controller),
+              SearchPage(key: _searchKey, controller: widget.controller),
               WeeklyView(controller: widget.controller),
             ],
           ),
