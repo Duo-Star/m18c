@@ -11,7 +11,7 @@ Android 和 Linux 上的 18Comic（JM）客户端。界面使用 Flutter Materia
 
 [下载最新版](https://github.com/Duo-Star/m18c/releases/latest) · [问题反馈](https://github.com/Duo-Star/m18c/issues) · [版本记录](https://github.com/Duo-Star/m18c/releases)
 
-> 这是非官方客户端，与 18Comic 官方无关。使用前请确认你所在地区的法律法规。
+> 这是非官方客户端，与 18Comic 官方无关。仅供研究学习，使用前请确认你所在地区的法律法规。
 
 ## 功能
 
@@ -65,11 +65,7 @@ Android 和 Linux 上的 18Comic（JM）客户端。界面使用 Flutter Materia
 
 ## 界面预览
 
-截图统一放在 `docs/screenshots/`。表格里先写了文件名和对应内容，直接把路径换成图片即可：
-
 ![首页](docs/screenshots/home.png)
-
-建议用 Android 竖屏截图，另外补一张 Linux 宽屏阅读截图。
 
 | 首页 | 阅读器 | 下载 |
 |:---:|:---:|:---:|
