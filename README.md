@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="design/icon-c-taro.png" width="112" alt="m18c app icon">
+</p>
+
 # m18c
 
 Android 和 Linux 上的 18Comic（JM）客户端。界面使用 Flutter Material 3，网络、存储和下载逻辑在 Rust 侧。
