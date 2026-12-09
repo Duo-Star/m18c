@@ -1,17 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <text x="494" y="748" text-anchor="middle" font-family="Noto Sans" font-weight="700" font-size="820" fill="#FFFFFF">c</text>
-  <g
-    transform="translate(772 268) scale(1.12) translate(-772 -268)"
-    fill="#FFFFFF"
-    stroke="#FFFFFF"
-    stroke-width="12"
-    stroke-linejoin="round"
-    stroke-linecap="round"
-  >
-    <path d="M772 258 L682 210 L692 300 Z"/>
-    <path d="M772 258 L862 210 L852 300 Z"/>
-    <path d="M746 278 L724 340 L746 330 L760 288 Z"/>
-    <path d="M798 278 L820 340 L798 330 L784 288 Z"/>
-    <path d="M772 238 L792 258 L772 278 L752 258 Z"/>
+  <g transform="translate(512 512) scale(0.9) translate(-580 -469)">
+    <text x="494" y="748" text-anchor="middle" font-family="Noto Sans" font-weight="700" font-size="820" fill="#FFFFFF">c</text>
+    <g
+      transform="translate(772 268) scale(1.12) translate(-772 -268)"
+      fill="#FFFFFF"
+      stroke="#FFFFFF"
+      stroke-width="12"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    >
+      <path d="M772 258 L682 210 L692 300 Z"/>
+      <path d="M772 258 L862 210 L852 300 Z"/>
+      <path d="M746 278 L724 340 L746 330 L760 288 Z"/>
+      <path d="M798 278 L820 340 L798 330 L784 288 Z"/>
+      <path d="M772 238 L792 258 L772 278 L752 258 Z"/>
+    </g>
   </g>
 </svg>
