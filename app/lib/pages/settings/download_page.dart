@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/l10n/app_strings.dart';
+import 'package:m18c/pages/settings/external_storage_page.dart';
 import 'package:m18c/settings/settings_copy.dart';
 import 'package:m18c/settings/settings_draft_controller.dart';
 import 'package:m18c/src/rust/api.dart';
@@ -51,6 +52,23 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     );
   }
 
+  Future<void> _openLocation() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ExternalStoragePage(controller: widget.controller),
+      ),
+    );
+    if (!mounted || changed != true) return;
+    await _loadRoot();
+  }
+
+  String _locationLabel(DownloadSettingsDto download, AppStrings strings) {
+    final root = download.root.trim();
+    if (root.isEmpty) return strings.t('App storage', '应用默认目录');
+    if (root.endsWith('/Download/m18c')) return 'Download/m18c';
+    return root;
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
@@ -64,37 +82,51 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
             title: strings.t('Storage', '存储'),
             icon: Icons.folder_outlined,
             children: [
-              TextField(
-                controller: _root,
-                enabled: !Platform.isAndroid,
-                decoration: InputDecoration(
-                  labelText: strings.t('Download location', '下载位置'),
-                  hintText: _resolvedRoot.isEmpty
-                      ? strings.t('Default app storage', '应用默认目录')
-                      : _resolvedRoot,
-                  helperText: Platform.isAndroid
-                      ? strings.t(
-                          'Android uses app storage.',
-                          'Android 使用应用存储目录。',
-                        )
-                      : strings.t(
-                          'Leave empty for app data directory.',
-                          '留空使用应用数据目录。',
-                        ),
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: strings.t('Use default', '恢复默认'),
-                    onPressed: Platform.isAndroid
-                        ? null
-                        : () {
-                            _root.clear();
-                            _update(draft.copyWith(root: ''));
-                          },
-                    icon: const Icon(Icons.settings_backup_restore),
+              if (Platform.isAndroid) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.folder_outlined),
+                  title: Text(strings.t('Download location', '下载位置')),
+                  subtitle: Text(_locationLabel(draft, strings)),
+                  trailing: TextButton(
+                    onPressed: _openLocation,
+                    child: Text(strings.t('Change', '更改')),
+                  ),
+                  onTap: _openLocation,
+                ),
+                Text(
+                  strings.t(
+                    'Android only supports app storage or Download/m18c.',
+                    'Android 仅支持应用默认目录或 Download/m18c。',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-                onChanged: (value) => _update(draft.copyWith(root: value)),
-              ),
+              ] else
+                TextField(
+                  controller: _root,
+                  decoration: InputDecoration(
+                    labelText: strings.t('Download location', '下载位置'),
+                    hintText: _resolvedRoot.isEmpty
+                        ? strings.t('Default app storage', '应用默认目录')
+                        : _resolvedRoot,
+                    helperText: strings.t(
+                      'Leave empty for app data directory.',
+                      '留空使用应用数据目录。',
+                    ),
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: strings.t('Use default', '恢复默认'),
+                      onPressed: () {
+                        _root.clear();
+                        _update(draft.copyWith(root: ''));
+                      },
+                      icon: const Icon(Icons.settings_backup_restore),
+                    ),
+                  ),
+                  onChanged: (value) => _update(draft.copyWith(root: value)),
+                ),
             ],
           ),
           SettingsSection(
