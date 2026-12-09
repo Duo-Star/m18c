@@ -71,6 +71,7 @@ extension ReaderSettingsCopy on ReaderSettingsDto {
     bool? doubleTapZoom,
     bool? keepScreenOn,
     bool? autoNext,
+    bool? pageGap,
   }) => ReaderSettingsDto(
     mode: mode ?? this.mode,
     direction: direction ?? this.direction,
@@ -79,6 +80,7 @@ extension ReaderSettingsCopy on ReaderSettingsDto {
     doubleTapZoom: doubleTapZoom ?? this.doubleTapZoom,
     keepScreenOn: keepScreenOn ?? this.keepScreenOn,
     autoNext: autoNext ?? this.autoNext,
+    pageGap: pageGap ?? this.pageGap,
   );
 }
 

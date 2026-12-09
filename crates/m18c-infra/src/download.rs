@@ -199,6 +199,7 @@ struct JobInner {
     speed: Mutex<SpeedMeter>,
     paused: AtomicBool,
     removed: AtomicBool,
+    delete_files: AtomicBool,
     started: AtomicBool,
 }
 
@@ -466,6 +467,7 @@ impl DownloadManager {
                 speed: Mutex::new(speed),
                 paused: AtomicBool::new(paused),
                 removed: AtomicBool::new(false),
+                delete_files: AtomicBool::new(true),
                 started: AtomicBool::new(false),
             }));
             if should_queue {
@@ -514,7 +516,7 @@ impl DownloadManager {
             }
             // The completed directory disappeared (for example it was deleted
             // outside the app); drop the stale entry and enqueue again.
-            self.remove(snapshot.id);
+            self.remove_with_files(snapshot.id, true);
         }
 
         let root = match root {
@@ -552,6 +554,7 @@ impl DownloadManager {
             speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(false),
+            delete_files: AtomicBool::new(true),
             started: AtomicBool::new(false),
         });
 
@@ -679,7 +682,12 @@ impl DownloadManager {
 
     /// Remove a job and its partial chapter directory.
     pub fn remove(&self, id: i64) -> bool {
-        let changed = self.remove_inner(id);
+        self.remove_with_files(id, true)
+    }
+
+    /// Remove a job, optionally deleting its chapter directory.
+    pub fn remove_with_files(&self, id: i64, delete_files: bool) -> bool {
+        let changed = self.remove_inner(id, delete_files);
         if changed {
             self.persist_state();
         }
@@ -688,9 +696,14 @@ impl DownloadManager {
 
     /// Remove several jobs, writing the queue snapshot once.
     pub fn remove_many(&self, ids: &[i64]) -> u32 {
+        self.remove_many_with_files(ids, true)
+    }
+
+    /// Remove several jobs, optionally deleting their chapter directories.
+    pub fn remove_many_with_files(&self, ids: &[i64], delete_files: bool) -> u32 {
         let changed = ids
             .iter()
-            .filter(|id| self.remove_inner(**id))
+            .filter(|id| self.remove_inner(**id, delete_files))
             .count()
             .try_into()
             .unwrap_or(u32::MAX);
@@ -700,7 +713,7 @@ impl DownloadManager {
         changed
     }
 
-    fn remove_inner(&self, id: i64) -> bool {
+    fn remove_inner(&self, id: i64, delete_files: bool) -> bool {
         let job = {
             let mut jobs = lock(&self.inner.jobs);
             let Some(position) = jobs.iter().position(|job| lock(&job.info).id == id) else {
@@ -709,15 +722,17 @@ impl DownloadManager {
             jobs.remove(position)
         };
 
+        job.delete_files.store(delete_files, Ordering::SeqCst);
         job.removed.store(true, Ordering::SeqCst);
         job.paused.store(false, Ordering::SeqCst);
         lock(&self.inner.queue).retain(|queued| *queued != id);
         self.inner.queue_cv.notify_one();
 
-        // Remove immediately so a completed job (whose worker already exited)
-        // is cleaned too. A still-running worker repeats this cleanup after it
-        // notices the removal, which also covers files written in-flight.
-        cleanup_removed(&job);
+        // A still-running worker repeats this cleanup after it notices the
+        // removal, which also covers files written in-flight.
+        if delete_files {
+            cleanup_removed(&job);
+        }
         true
     }
 
@@ -1289,6 +1304,9 @@ fn read_comic_manifest(path: &Path, info: &DownloadJob) -> ComicManifest {
 }
 
 fn cleanup_removed(job: &JobInner) {
+    if !job.delete_files.load(Ordering::SeqCst) {
+        return;
+    }
     let info = job.snapshot();
     let _ = std::fs::remove_dir_all(&info.output_dir);
     let Some(comic_dir) = info.output_dir.parent() else {
@@ -1420,6 +1438,7 @@ mod tests {
             speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(false),
+            delete_files: AtomicBool::new(true),
             started: AtomicBool::new(true),
         };
 
@@ -1471,6 +1490,7 @@ mod tests {
             speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(false),
+            delete_files: AtomicBool::new(true),
             started: AtomicBool::new(true),
         });
         record_chapter(&job, &chapter_dir, &images, 1, true).unwrap();
@@ -1517,6 +1537,7 @@ mod tests {
                 speed: Mutex::new(SpeedMeter::new(0, 0)),
                 paused: AtomicBool::new(false),
                 removed: AtomicBool::new(false),
+                delete_files: AtomicBool::new(true),
                 started: AtomicBool::new(false),
             });
             lock(&manager.inner.jobs).push(job);
@@ -1534,6 +1555,53 @@ mod tests {
         assert_eq!(jobs[0].total, 10);
         assert!(lock(&restored.inner.queue).is_empty());
         assert_eq!(restored.inner.next_id.load(Ordering::SeqCst), 6);
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn remove_record_keeps_chapter_files() {
+        let root = temp_dir("remove-record");
+        let chapter_dir = root.join("7").join("8");
+        std::fs::create_dir_all(&chapter_dir).unwrap();
+        let images = vec!["00001.webp".to_owned()];
+        std::fs::write(page_file(&chapter_dir, 0, &images[0]), b"page").unwrap();
+        let info = DownloadJob {
+            id: 1,
+            comic_id: 7,
+            comic_name: "Comic".to_owned(),
+            cover_url: "cover".to_owned(),
+            chapter_id: 8,
+            chapter_title: "Chapter".to_owned(),
+            downloaded: 1,
+            total: 1,
+            bytes: 0,
+            speed_bps: 0,
+            eta_secs: 0,
+            status: DownloadStatus::Completed,
+            error: String::new(),
+            output_dir: chapter_dir.clone(),
+            created_at: 0,
+            updated_at: 0,
+        };
+        let job = Arc::new(JobInner {
+            info: Mutex::new(info),
+            client: Arc::new(JmClient::new().unwrap()),
+            speed: Mutex::new(SpeedMeter::new(0, 0)),
+            paused: AtomicBool::new(false),
+            removed: AtomicBool::new(false),
+            delete_files: AtomicBool::new(true),
+            started: AtomicBool::new(true),
+        });
+        record_chapter(&job, &chapter_dir, &images, 1, true).unwrap();
+
+        let manager = DownloadManager::new();
+        lock(&manager.inner.jobs).push(Arc::clone(&job));
+        assert!(manager.remove_with_files(1, false));
+        assert!(manager.list().is_empty());
+        assert!(chapter_dir.is_dir());
+        assert!(page_file(&chapter_dir, 0, &images[0]).is_file());
+        assert!(root.join("7").join(COMIC_MANIFEST).is_file());
 
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1569,6 +1637,7 @@ mod tests {
             speed: Mutex::new(SpeedMeter::new(0, 0)),
             paused: AtomicBool::new(false),
             removed: AtomicBool::new(true),
+            delete_files: AtomicBool::new(true),
             started: AtomicBool::new(true),
         };
         record_chapter(&job, &chapter_dir, &images, 1, true).unwrap();

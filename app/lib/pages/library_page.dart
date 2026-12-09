@@ -15,6 +15,24 @@ import 'package:m18c/widgets/selection_bar.dart';
 import 'package:m18c/widgets/settings_widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
+SnackBarAction? _exportAction(AppStrings strings, List<String> paths) {
+  if (paths.isEmpty) return null;
+  if (Platform.isAndroid) {
+    return SnackBarAction(
+      label: strings.t('Share', '分享'),
+      onPressed: () {
+        SharePlus.instance.share(
+          ShareParams(files: paths.map(XFile.new).toList()),
+        );
+      },
+    );
+  }
+  return SnackBarAction(
+    label: strings.t('Open folder', '打开目录'),
+    onPressed: () => openPath(path: File(paths.first).parent.path),
+  );
+}
+
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, required this.controller});
 
@@ -552,6 +570,10 @@ class LibraryPageState extends State<LibraryPage> {
       if (!mounted) return;
       final exported = result.reports.where((report) => !report.skipped).length;
       final skipped = result.reports.length - exported;
+      final paths = result.reports
+          .where((report) => !report.skipped)
+          .map((report) => report.path)
+          .toList();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -560,6 +582,7 @@ class LibraryPageState extends State<LibraryPage> {
               '已导出 $exported 个，跳过 $skipped 个。',
             ),
           ),
+          action: _exportAction(strings, paths),
         ),
       );
     } catch (error) {
@@ -852,6 +875,7 @@ class LibraryPageState extends State<LibraryPage> {
       var exported = 0;
       var skipped = 0;
       var failed = 0;
+      final paths = <String>[];
       await _withBusy(context, () async {
         for (final entry in grouped.entries) {
           final result = await exportComic(
@@ -863,6 +887,11 @@ class LibraryPageState extends State<LibraryPage> {
           exported += result.reports.where((report) => !report.skipped).length;
           skipped += result.reports.where((report) => report.skipped).length;
           failed += result.failures.length;
+          paths.addAll(
+            result.reports
+                .where((report) => !report.skipped)
+                .map((report) => report.path),
+          );
         }
         return null;
       });
@@ -876,6 +905,7 @@ class LibraryPageState extends State<LibraryPage> {
               '已导出 $exported 个，跳过 $skipped 个，失败 $failed 个。',
             ),
           ),
+          action: _exportAction(strings, paths),
         ),
       );
     } catch (error) {
@@ -1225,6 +1255,10 @@ class _LibraryComicCard extends StatelessWidget {
       if (!context.mounted) return;
       final exported = result.reports.where((report) => !report.skipped).length;
       final skipped = result.reports.length - exported;
+      final paths = result.reports
+          .where((report) => !report.skipped)
+          .map((report) => report.path)
+          .toList();
       final message = result.failures.isEmpty
           ? strings.t(
               'Exported $exported chapter(s), skipped $skipped.',
@@ -1234,8 +1268,9 @@ class _LibraryComicCard extends StatelessWidget {
               'Exported $exported, skipped $skipped, failed ${result.failures.length}.',
               '已导出 $exported 个，跳过 $skipped 个，失败 ${result.failures.length} 个。',
             );
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), action: _exportAction(strings, paths)),
+      );
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

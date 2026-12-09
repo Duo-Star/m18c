@@ -4,6 +4,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:m18c/download/download_monitor.dart';
 import 'package:m18c/l10n/app_strings.dart';
+import 'package:m18c/state/refresh_flags.dart';
 import 'package:m18c/src/rust/api.dart';
 import 'package:m18c/widgets/selection_bar.dart';
 
@@ -119,35 +120,119 @@ class _DownloadsPageState extends State<DownloadsPage> {
     }
   }
 
-  Future<void> _removeSelected() async {
+  Future<bool?> _confirmDelete({
+    required String title,
+    required String content,
+  }) async {
     final strings = AppStrings.of(context);
+    var deleteFiles = false;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(strings.t('Remove downloads?', '删除下载任务？')),
-        content: Text(
-          strings.t(
-            'Selected tasks and their partial files will be deleted.',
-            '所选任务及其未完成文件将被删除。',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(content),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(strings.t('Also delete local files', '一并删除本地文件')),
+                value: deleteFiles,
+                onChanged: (value) =>
+                    setDialogState(() => deleteFiles = value ?? false),
+              ),
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(strings.t('Cancel', '取消')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(strings.t('Delete', '删除')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(strings.t('Cancel', '取消')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(strings.t('Remove', '删除')),
-          ),
-        ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true) return null;
+    return deleteFiles;
+  }
+
+  Future<void> _removeSelected() async {
+    final strings = AppStrings.of(context);
+    final deleteFiles = await _confirmDelete(
+      title: strings.t('Remove selected downloads?', '删除所选下载？'),
+      content: strings.t(
+        'Only the download records are removed unless you also delete the files.',
+        '默认只删除下载记录，本地文件会保留。',
+      ),
+    );
+    if (deleteFiles == null) return;
     await _runBatch(
-      (ids) => removeDownloads(ids: ids),
+      (ids) => removeDownloads(ids: ids, deleteFiles: deleteFiles),
       (count) => strings.t('Removed $count task(s).', '已删除 $count 个任务。'),
     );
+    if (deleteFiles) RefreshFlags.instance.markLibraryDirty();
+  }
+
+  Future<void> _removeAll() async {
+    if (_jobs.isEmpty) return;
+    final strings = AppStrings.of(context);
+    final deleteFiles = await _confirmDelete(
+      title: strings.t('Delete all download records?', '删除全部下载记录？'),
+      content: strings.t(
+        'All download records will be removed. Local files are kept unless you select the option below.',
+        '全部下载记录将被删除。未勾选时，本地文件会保留。',
+      ),
+    );
+    if (deleteFiles == null || !mounted) return;
+    try {
+      final count = await removeDownloads(
+        ids: Int64List.fromList(_jobs.map((job) => job.id).toList()),
+        deleteFiles: deleteFiles,
+      );
+      if (!mounted) return;
+      _exitSelection();
+      await _load();
+      if (deleteFiles) RefreshFlags.instance.markLibraryDirty();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.t(
+              'Deleted $count download record(s).',
+              '已删除 $count 条下载记录。',
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _confirmRemoveJob(DownloadJobDto job) async {
+    final strings = AppStrings.of(context);
+    final deleteFiles = await _confirmDelete(
+      title: strings.t('Remove download record?', '删除下载记录？'),
+      content: strings.t(
+        'The download record will be removed. Local files are kept unless you select the option below.',
+        '将删除这条下载记录。未勾选时，本地文件会保留。',
+      ),
+    );
+    if (deleteFiles == null || !mounted) return;
+    await _action(
+      () => removeDownload(id: job.id, deleteFiles: deleteFiles),
+      strings.t('Could not remove this download.', '无法删除该下载。'),
+    );
+    if (deleteFiles) RefreshFlags.instance.markLibraryDirty();
   }
 
   @override
@@ -163,9 +248,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
         title: Text(strings.t('Downloads', '下载')),
         actions: [
           IconButton(
-            tooltip: strings.t('Refresh', '刷新'),
-            onPressed: _load,
-            icon: const Icon(Icons.refresh),
+            tooltip: strings.t('Delete all', '删除全部'),
+            onPressed: _jobs.isEmpty ? null : _removeAll,
+            icon: const Icon(Icons.delete_sweep_outlined),
           ),
         ],
       ),
@@ -292,10 +377,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                           ),
                         )
                       : null,
-                  onRemove: () => _action(
-                    () => removeDownload(id: job.id),
-                    strings.t('Could not remove this download.', '无法删除该下载。'),
-                  ),
+                  onRemove: () => _confirmRemoveJob(job),
                 ),
                 const SizedBox(height: 12),
               ],

@@ -92,16 +92,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExportFailureDto dco_decode_export_failure_dto(dynamic raw);
 
   @protected
+  ExportFileDto dco_decode_export_file_dto(dynamic raw);
+
+  @protected
+  ExportListDto dco_decode_export_list_dto(dynamic raw);
+
+  @protected
   ExportReportDto dco_decode_export_report_dto(dynamic raw);
 
   @protected
   ExportSettingsDto dco_decode_export_settings_dto(dynamic raw);
 
   @protected
+  FavoriteDownloadPlanDto dco_decode_favorite_download_plan_dto(dynamic raw);
+
+  @protected
+  FavoriteDownloadResultDto dco_decode_favorite_download_result_dto(
+    dynamic raw,
+  );
+
+  @protected
   FavoriteFolderDto dco_decode_favorite_folder_dto(dynamic raw);
 
   @protected
   FavoritePageDto dco_decode_favorite_page_dto(dynamic raw);
+
+  @protected
+  FavoritePlanComicDto dco_decode_favorite_plan_comic_dto(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
@@ -137,10 +154,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ExportFailureDto> dco_decode_list_export_failure_dto(dynamic raw);
 
   @protected
+  List<ExportFileDto> dco_decode_list_export_file_dto(dynamic raw);
+
+  @protected
   List<ExportReportDto> dco_decode_list_export_report_dto(dynamic raw);
 
   @protected
   List<FavoriteFolderDto> dco_decode_list_favorite_folder_dto(dynamic raw);
+
+  @protected
+  List<FavoritePlanComicDto> dco_decode_list_favorite_plan_comic_dto(
+    dynamic raw,
+  );
 
   @protected
   List<LibraryChapterDto> dco_decode_list_library_chapter_dto(dynamic raw);
@@ -328,10 +353,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExportFailureDto sse_decode_export_failure_dto(SseDeserializer deserializer);
 
   @protected
+  ExportFileDto sse_decode_export_file_dto(SseDeserializer deserializer);
+
+  @protected
+  ExportListDto sse_decode_export_list_dto(SseDeserializer deserializer);
+
+  @protected
   ExportReportDto sse_decode_export_report_dto(SseDeserializer deserializer);
 
   @protected
   ExportSettingsDto sse_decode_export_settings_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FavoriteDownloadPlanDto sse_decode_favorite_download_plan_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FavoriteDownloadResultDto sse_decode_favorite_download_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -342,6 +383,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FavoritePageDto sse_decode_favorite_page_dto(SseDeserializer deserializer);
+
+  @protected
+  FavoritePlanComicDto sse_decode_favorite_plan_comic_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
@@ -385,12 +431,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ExportFileDto> sse_decode_list_export_file_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ExportReportDto> sse_decode_list_export_report_dto(
     SseDeserializer deserializer,
   );
 
   @protected
   List<FavoriteFolderDto> sse_decode_list_favorite_folder_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FavoritePlanComicDto> sse_decode_list_favorite_plan_comic_dto(
     SseDeserializer deserializer,
   );
 
@@ -649,6 +705,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_export_file_dto(ExportFileDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_export_list_dto(ExportListDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_export_report_dto(
     ExportReportDto self,
     SseSerializer serializer,
@@ -661,6 +723,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_favorite_download_plan_dto(
+    FavoriteDownloadPlanDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_favorite_download_result_dto(
+    FavoriteDownloadResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_favorite_folder_dto(
     FavoriteFolderDto self,
     SseSerializer serializer,
@@ -669,6 +743,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_favorite_page_dto(
     FavoritePageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_favorite_plan_comic_dto(
+    FavoritePlanComicDto self,
     SseSerializer serializer,
   );
 
@@ -733,6 +813,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_export_file_dto(
+    List<ExportFileDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_export_report_dto(
     List<ExportReportDto> self,
     SseSerializer serializer,
@@ -741,6 +827,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_favorite_folder_dto(
     List<FavoriteFolderDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_favorite_plan_comic_dto(
+    List<FavoritePlanComicDto> self,
     SseSerializer serializer,
   );
 

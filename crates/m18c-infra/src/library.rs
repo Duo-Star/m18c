@@ -116,7 +116,7 @@ pub fn delete_chapters_from(
         .filter(|job| job.comic_id == comic_id && targets.contains(&job.chapter_id))
         .map(|job| job.id)
         .collect();
-    manager.remove_many(&job_ids);
+    manager.remove_many_with_files(&job_ids, false);
 
     for chapter in comic
         .chapters
@@ -192,7 +192,7 @@ pub fn delete_comics_from(
             .filter(|job| job.comic_id == comic_id)
             .map(|job| job.id)
             .collect();
-        manager.remove_many(&job_ids);
+        manager.remove_many_with_files(&job_ids, false);
         if let Some(comic) = manifest {
             report.chapters = report
                 .chapters

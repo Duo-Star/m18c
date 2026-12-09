@@ -40,17 +40,23 @@ class ContinuousReaderView extends StatelessWidget {
       minCacheExtent: 320,
       addAutomaticKeepAlives: false,
       padding: EdgeInsets.zero,
-      itemBuilder: (context, index) => ReaderContinuousPage(
-        key: ValueKey(index),
-        future: pagePath(index),
-        decodeWidth: decodeWidth,
-        palette: palette,
-        rtl: settings.direction == 'rtl',
-        tapZones: settings.tapZones,
-        doubleTapZoom: settings.doubleTapZoom,
-        onTapZone: onTapZone,
-        onRetry: () => onRetry(index),
-      ),
+      itemBuilder: (context, index) {
+        final page = ReaderContinuousPage(
+          key: ValueKey(index),
+          future: pagePath(index),
+          decodeWidth: decodeWidth,
+          palette: palette,
+          rtl: settings.direction == 'rtl',
+          tapZones: settings.tapZones,
+          doubleTapZoom: settings.doubleTapZoom,
+          onTapZone: onTapZone,
+          onRetry: () => onRetry(index),
+        );
+        if (!settings.pageGap || index == chapter.images.length - 1) {
+          return page;
+        }
+        return Padding(padding: const EdgeInsets.only(bottom: 8), child: page);
+      },
     );
   }
 }

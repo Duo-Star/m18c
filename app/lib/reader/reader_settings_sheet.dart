@@ -144,6 +144,18 @@ class _ReaderSettingsSheetState extends State<_ReaderSettingsSheet> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              title: Text(strings.t('Page gap', '页面间隙')),
+              subtitle: Text(
+                strings.t(
+                  'Leave a small gap between pages in vertical mode.',
+                  '纵向阅读时在页与页之间保留一点空隙。',
+                ),
+              ),
+              value: _value.pageGap,
+              onChanged: (value) => _update(_value.copyWith(pageGap: value)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: Text(strings.t('Keep screen on', '屏幕常亮')),
               subtitle: Text(
                 strings.t(

@@ -31,6 +31,7 @@ class FavoritesPageState extends State<FavoritesPage> {
   int _pageIndex = 1;
   String _sort = 'mr';
   int _folderId = 0;
+  Set<int> _localComicIds = const {};
 
   @override
   void initState() {
@@ -123,11 +124,23 @@ class FavoritesPageState extends State<FavoritesPage> {
         sort: _sort,
         folderId: _folderId,
       );
+      Set<int> localComicIds = _localComicIds;
+      try {
+        final library = await scanLibrary();
+        localComicIds = {
+          for (final comic in library)
+            if (comic.chapters.any((chapter) => chapter.completed))
+              comic.comicId.toInt(),
+        };
+      } catch (_) {
+        // The favorites page still works without the local badge.
+      }
       RefreshFlags.instance.clearFavorites();
       if (!mounted) return;
       setState(() {
         _page = result;
         _pageIndex = target;
+        _localComicIds = localComicIds;
       });
     } catch (error) {
       if (!mounted) return;
@@ -172,40 +185,110 @@ class FavoritesPageState extends State<FavoritesPage> {
 
   Future<void> _downloadAll() async {
     final strings = AppStrings.of(context);
-    final total = _page?.total.toInt() ?? 0;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(strings.t('Download all favorites?', '下载全部收藏？')),
-        content: Text(
-          strings.t(
-            'About $total comic(s), all chapters, skipping already downloaded pages. This can be a lot of traffic.',
-            '约 $total 部漫画，全部章节，跳过已下载页面。可能消耗较多流量。',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(strings.t('Cancel', '取消')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(strings.t('Download', '下载')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    await DownloadService.ensureNotificationPermission();
-    if (!mounted) return;
     setState(() => _busy = true);
     try {
-      final queued = await downloadAllFavorites(folderId: _folderId);
+      final plan = await planFavoritesDownload(folderId: _folderId);
+      if (!mounted) return;
+      if (plan.newChapters == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              strings.t(
+                'All chapters are already in the local library.',
+                '所有章节都已经在本地库存中。',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(strings.t('Download all favorites?', '下载全部收藏？')),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.t(
+                    '${plan.totalComics} comic(s), ${plan.totalChapters} chapter(s).\n'
+                        'Already in library: ${plan.existingChapters} chapter(s).\n'
+                        'Will download: ${plan.newChapters} chapter(s).',
+                    '共 ${plan.totalComics} 部漫画、${plan.totalChapters} 个章节。\n'
+                        '库中已有：${plan.existingChapters} 个章节。\n'
+                        '将下载：${plan.newChapters} 个章节。',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final comic in plan.comics)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            comic.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            strings.t(
+                              '${comic.existingChapters}/${comic.totalChapters} in library',
+                              '库中已有 ${comic.existingChapters}/${comic.totalChapters} 章',
+                            ),
+                          ),
+                          trailing: Text(
+                            comic.newChapters == 0
+                                ? strings.t('Skip', '跳过')
+                                : strings.t(
+                                    'Download ${comic.newChapters}',
+                                    '下载 ${comic.newChapters} 章',
+                                  ),
+                            style: TextStyle(
+                              color: comic.newChapters == 0
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant
+                                  : Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(strings.t('Cancel', '取消')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(strings.t('Download', '下载')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await DownloadService.ensureNotificationPermission();
+      if (!mounted) return;
+      final result = await queueFavoritesDownload(token: plan.token);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            strings.t('Queued $queued chapter(s).', '已加入 $queued 个章节下载。'),
+            strings.t(
+              'Queued ${result.queued} chapter(s), skipped ${result.skipped}.',
+              '已加入 ${result.queued} 个章节，跳过 ${result.skipped} 个已有章节。',
+            ),
           ),
         ),
       );
@@ -476,6 +559,7 @@ class FavoritesPageState extends State<FavoritesPage> {
                 ComicSurface.favorites,
                 context,
               ),
+              localComicIds: _localComicIds,
               onTap: _openComic,
               onLongPress: _confirmRemoveFavorite,
             ),

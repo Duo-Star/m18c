@@ -12,6 +12,7 @@ const defaultReaderSettings = ReaderSettingsDto(
   doubleTapZoom: true,
   keepScreenOn: true,
   autoNext: true,
+  pageGap: true,
 );
 
 ReaderMode resolveReaderMode(ReaderSettingsDto settings, double width) {

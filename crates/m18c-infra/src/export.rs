@@ -65,6 +65,93 @@ pub struct ComicExportReport {
     pub failures: Vec<ExportFailure>,
 }
 
+/// One file in the export directory.
+#[derive(Debug, Clone)]
+pub struct ExportedFile {
+    pub name: String,
+    pub relative_path: String,
+    pub path: PathBuf,
+    pub format: String,
+    pub bytes: u64,
+    pub updated_at: u64,
+}
+
+/// Current export directory and its files.
+#[derive(Debug, Clone)]
+pub struct ExportList {
+    pub root: PathBuf,
+    pub files: Vec<ExportedFile>,
+}
+
+/// List exported CBZ/PDF files under `<download root>/exports`.
+pub fn list_exports() -> Result<ExportList, JmError> {
+    let root = settings::Settings::load()?.download_root()?.join("exports");
+    let mut files = Vec::new();
+    collect_export_files(&root, &root, &mut files)?;
+    files.sort_by(|left, right| {
+        right
+            .updated_at
+            .cmp(&left.updated_at)
+            .then_with(|| left.relative_path.cmp(&right.relative_path))
+    });
+    Ok(ExportList { root, files })
+}
+
+fn collect_export_files(
+    root: &Path,
+    directory: &Path,
+    files: &mut Vec<ExportedFile>,
+) -> Result<(), JmError> {
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(io_error(err)),
+    };
+    for entry in entries {
+        let entry = entry.map_err(io_error)?;
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(io_error)?;
+        if file_type.is_dir() {
+            collect_export_files(root, &path, files)?;
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+        let extension = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if extension != "cbz" && extension != "pdf" {
+            continue;
+        }
+        let metadata = entry.metadata().map_err(io_error)?;
+        let relative_path = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .to_string();
+        let name = path
+            .file_name()
+            .map(|value| value.to_string_lossy().to_string())
+            .unwrap_or_else(|| relative_path.clone());
+        files.push(ExportedFile {
+            name,
+            relative_path,
+            path,
+            format: extension,
+            bytes: metadata.len(),
+            updated_at: metadata
+                .modified()
+                .ok()
+                .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |value| value.as_secs()),
+        });
+    }
+    Ok(())
+}
+
 /// Export one downloaded chapter using settings for the export root.
 pub fn export_chapter(
     comic_id: i64,
@@ -508,6 +595,27 @@ mod tests {
         assert_eq!(sanitize_component("a/b:c*?"), "a_b_c__");
         assert_eq!(sanitize_component("   "), "untitled");
         assert_eq!(sanitize_component("正常标题"), "正常标题");
+    }
+
+    #[test]
+    fn export_list_finds_cbz_and_pdf_files() {
+        let root =
+            std::env::temp_dir().join(format!("m18c-export-list-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let nested = root.join("Comic");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("one.cbz"), b"cbz").unwrap();
+        std::fs::write(nested.join("two.pdf"), b"pdf").unwrap();
+        std::fs::write(nested.join("ignore.txt"), b"text").unwrap();
+
+        let mut files = Vec::new();
+        collect_export_files(&root, &root, &mut files).unwrap();
+        assert_eq!(files.len(), 2);
+        let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        assert!(names.contains(&"one.cbz"));
+        assert!(names.contains(&"two.pdf"));
+
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

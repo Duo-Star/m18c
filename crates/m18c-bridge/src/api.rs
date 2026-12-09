@@ -1,6 +1,7 @@
 //! Public bridge API consumed by Flutter through `flutter_rust_bridge`.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -262,6 +263,7 @@ pub struct ReaderSettingsDto {
     pub double_tap_zoom: bool,
     pub keep_screen_on: bool,
     pub auto_next: bool,
+    pub page_gap: bool,
 }
 
 /// Per-surface comic list layout preferences.
@@ -321,6 +323,34 @@ pub struct LibraryComicDto {
     pub local_cover_path: Option<String>,
 }
 
+/// One comic in a favorites download plan.
+#[derive(Debug, Clone)]
+pub struct FavoritePlanComicDto {
+    pub comic_id: i64,
+    pub name: String,
+    pub total_chapters: u32,
+    pub existing_chapters: u32,
+    pub new_chapters: u32,
+}
+
+/// Result of checking a favorites folder against the local library.
+#[derive(Debug, Clone)]
+pub struct FavoriteDownloadPlanDto {
+    pub token: i64,
+    pub total_comics: u32,
+    pub total_chapters: u32,
+    pub existing_chapters: u32,
+    pub new_chapters: u32,
+    pub comics: Vec<FavoritePlanComicDto>,
+}
+
+/// Result of queueing a prepared favorites download plan.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FavoriteDownloadResultDto {
+    pub queued: u32,
+    pub skipped: u32,
+}
+
 /// Result of checking downloaded comics for newly released chapters.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct LibraryUpdateDto {
@@ -343,6 +373,24 @@ pub struct DeleteReportDto {
     pub chapters: u32,
     pub comics: u32,
     pub bytes: u64,
+}
+
+/// One file in `<download root>/exports`.
+#[derive(Debug, Clone)]
+pub struct ExportFileDto {
+    pub name: String,
+    pub relative_path: String,
+    pub path: String,
+    pub format: String,
+    pub bytes: u64,
+    pub updated_at: u64,
+}
+
+/// Current export directory and files.
+#[derive(Debug, Clone)]
+pub struct ExportListDto {
+    pub root: String,
+    pub files: Vec<ExportFileDto>,
 }
 
 /// One exported CBZ file.
@@ -412,6 +460,7 @@ impl From<&m18c_infra::settings::Settings> for SettingsDto {
                 double_tap_zoom: settings.reader.double_tap_zoom,
                 keep_screen_on: settings.reader.keep_screen_on,
                 auto_next: settings.reader.auto_next,
+                page_gap: settings.reader.page_gap,
             },
             layout: LayoutSettingsDto {
                 home: settings.layout.home,
@@ -427,7 +476,7 @@ impl From<&m18c_infra::settings::Settings> for SettingsDto {
 
 fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
     m18c_infra::settings::Settings {
-        version: 1,
+        version: 2,
         ui: m18c_infra::settings::UiSettings {
             theme_mode: dto.ui.theme_mode,
             color_mode: dto.ui.color_mode,
@@ -465,6 +514,7 @@ fn settings_from_dto(dto: SettingsDto) -> m18c_infra::settings::Settings {
             double_tap_zoom: dto.reader.double_tap_zoom,
             keep_screen_on: dto.reader.keep_screen_on,
             auto_next: dto.reader.auto_next,
+            page_gap: dto.reader.page_gap,
         },
         layout: m18c_infra::settings::LayoutSettings {
             home: dto.layout.home,
@@ -712,16 +762,43 @@ pub fn promote_list(section_id: String, page: u32) -> anyhow::Result<PromotePage
     })
 }
 
-/// Enqueue every downloaded-missing chapter from the account favorites.
-///
-/// This intentionally skips favorites on later pages until page 1 is known to
-/// have `total` entries. It is a long-running bridge call, but the download
-/// queue itself provides the progress events.
-pub fn download_all_favorites(folder_id: i64) -> anyhow::Result<u32> {
+struct StoredFavoritePlan {
+    token: i64,
+    skipped: u32,
+    requests: Vec<ChapterDownloadRequest>,
+}
+
+static FAVORITE_PLAN: OnceLock<Mutex<Option<StoredFavoritePlan>>> = OnceLock::new();
+static FAVORITE_PLAN_ID: AtomicI64 = AtomicI64::new(1);
+
+fn favorite_plan_slot() -> &'static Mutex<Option<StoredFavoritePlan>> {
+    FAVORITE_PLAN.get_or_init(|| Mutex::new(None))
+}
+
+/// Inspect all favorites and compare them with the local library without
+/// enqueueing anything. The returned token is used by
+/// [`queue_favorites_download`].
+pub fn plan_favorites_download(folder_id: i64) -> anyhow::Result<FavoriteDownloadPlanDto> {
     let client = client()?;
-    let manager = DownloadManager::global();
+    let root = m18c_infra::settings::Settings::load()?.download_root()?;
+    let library = m18c_infra::library::scan(&root);
+    let mut existing = HashSet::new();
+    for comic in &library {
+        for chapter in &comic.chapters {
+            if chapter.completed {
+                existing.insert((comic.comic_id, chapter.chapter_id));
+            }
+        }
+    }
+
     let mut page = 1u32;
-    let mut queued = 0u32;
+    let mut total_comics = 0u32;
+    let mut total_chapters = 0u32;
+    let mut existing_chapters = 0u32;
+    let mut new_chapters = 0u32;
+    let mut comics = Vec::new();
+    let mut requests = Vec::new();
+
     loop {
         let favorites = client.favorite_page(page, "mr", folder_id)?;
         if favorites.comics.is_empty() {
@@ -729,24 +806,88 @@ pub fn download_all_favorites(folder_id: i64) -> anyhow::Result<u32> {
         }
         for item in &favorites.comics {
             let comic = client.get_comic(item.id.get())?;
+            total_comics = total_comics.saturating_add(1);
+            let mut comic_existing = 0u32;
+            let mut comic_new = 0u32;
             for chapter in comic.chapters {
-                let request = ChapterDownloadRequest {
+                let chapter_id = chapter.id.get();
+                total_chapters = total_chapters.saturating_add(1);
+                if existing.contains(&(comic.id.get(), chapter_id)) {
+                    comic_existing = comic_existing.saturating_add(1);
+                    existing_chapters = existing_chapters.saturating_add(1);
+                    continue;
+                }
+                comic_new = comic_new.saturating_add(1);
+                new_chapters = new_chapters.saturating_add(1);
+                requests.push(ChapterDownloadRequest {
                     comic_id: comic.id.get(),
                     comic_name: comic.name.clone(),
                     cover_url: comic.cover_url.clone(),
-                    chapter_id: chapter.id.get(),
+                    chapter_id,
                     chapter_title: chapter.title,
-                };
-                manager.enqueue(Arc::clone(&client), request, None)?;
-                queued = queued.saturating_add(1);
+                });
             }
+            comics.push(FavoritePlanComicDto {
+                comic_id: comic.id.get(),
+                name: comic.name,
+                total_chapters: comic_existing.saturating_add(comic_new),
+                existing_chapters: comic_existing,
+                new_chapters: comic_new,
+            });
         }
         if i64::from(page) * 20 >= favorites.total {
             break;
         }
         page += 1;
     }
-    Ok(queued)
+
+    let token = FAVORITE_PLAN_ID.fetch_add(1, Ordering::SeqCst);
+    let plan = StoredFavoritePlan {
+        token,
+        skipped: existing_chapters,
+        requests,
+    };
+    *favorite_plan_slot()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(plan);
+
+    Ok(FavoriteDownloadPlanDto {
+        token,
+        total_comics,
+        total_chapters,
+        existing_chapters,
+        new_chapters,
+        comics,
+    })
+}
+
+/// Queue the chapters prepared by [`plan_favorites_download`].
+pub fn queue_favorites_download(token: i64) -> anyhow::Result<FavoriteDownloadResultDto> {
+    let plan = favorite_plan_slot()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .filter(|plan| plan.token == token)
+        .ok_or_else(|| anyhow::anyhow!("favorites download plan is no longer available"))?;
+    let client = client()?;
+    let manager = DownloadManager::global();
+    let mut queued = 0u32;
+    for request in plan.requests {
+        manager.enqueue(Arc::clone(&client), request, None)?;
+        queued = queued.saturating_add(1);
+    }
+    Ok(FavoriteDownloadResultDto {
+        queued,
+        skipped: plan.skipped,
+    })
+}
+
+/// Enqueue every downloaded-missing chapter from the account favorites.
+///
+/// This is kept for callers that only need the queued count.
+pub fn download_all_favorites(folder_id: i64) -> anyhow::Result<u32> {
+    let plan = plan_favorites_download(folder_id)?;
+    Ok(queue_favorites_download(plan.token)?.queued)
 }
 
 /// Fetch comic detail including the chapter list.
@@ -861,6 +1002,7 @@ pub fn save_reader_settings(reader: ReaderSettingsDto) -> anyhow::Result<()> {
         double_tap_zoom: reader.double_tap_zoom,
         keep_screen_on: reader.keep_screen_on,
         auto_next: reader.auto_next,
+        page_gap: reader.page_gap,
     };
     settings.save()?;
     Ok(())
@@ -1305,6 +1447,26 @@ pub fn export_comic(
     })
 }
 
+/// List CBZ/PDF files under `<download root>/exports`.
+pub fn list_exports() -> anyhow::Result<ExportListDto> {
+    let list = m18c_infra::export::list_exports()?;
+    Ok(ExportListDto {
+        root: list.root.to_string_lossy().to_string(),
+        files: list
+            .files
+            .into_iter()
+            .map(|file| ExportFileDto {
+                name: file.name,
+                relative_path: file.relative_path,
+                path: file.path.to_string_lossy().to_string(),
+                format: file.format,
+                bytes: file.bytes,
+                updated_at: file.updated_at,
+            })
+            .collect(),
+    })
+}
+
 fn export_format(value: &str) -> anyhow::Result<m18c_infra::export::ExportFormat> {
     m18c_infra::export::ExportFormat::parse(value)
         .ok_or_else(|| anyhow::anyhow!("unsupported export format: {value} (cbz|pdf)"))
@@ -1397,9 +1559,9 @@ pub fn resume_download(id: i64) -> bool {
     DownloadManager::global().resume(id)
 }
 
-/// Remove a download and its partial files.
-pub fn remove_download(id: i64) -> bool {
-    DownloadManager::global().remove(id)
+/// Remove a download. `delete_files` also deletes its partial chapter files.
+pub fn remove_download(id: i64, delete_files: bool) -> bool {
+    DownloadManager::global().remove_with_files(id, delete_files)
 }
 
 /// Pause several downloads, writing the queue snapshot once.
@@ -1412,9 +1574,9 @@ pub fn resume_downloads(ids: Vec<i64>) -> u32 {
     DownloadManager::global().resume_many(&ids)
 }
 
-/// Remove several downloads and their partial files.
-pub fn remove_downloads(ids: Vec<i64>) -> u32 {
-    DownloadManager::global().remove_many(&ids)
+/// Remove several downloads. `delete_files` also deletes their chapter files.
+pub fn remove_downloads(ids: Vec<i64>, delete_files: bool) -> u32 {
+    DownloadManager::global().remove_many_with_files(&ids, delete_files)
 }
 
 /// Push download snapshots to Flutter whenever progress or state changes.

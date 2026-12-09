@@ -82,11 +82,19 @@ pub struct ExportSettings {
     pub skip_mode: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CacheSettings {
     /// Zero means unlimited.
     pub page_cache_max_mb: u32,
+}
+
+impl Default for CacheSettings {
+    fn default() -> Self {
+        Self {
+            page_cache_max_mb: 512,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +110,8 @@ pub struct ReaderSettings {
     pub double_tap_zoom: bool,
     pub keep_screen_on: bool,
     pub auto_next: bool,
+    /// Small gaps between pages in vertical reading mode.
+    pub page_gap: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,7 +142,7 @@ impl Default for LayoutSettings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: 2,
             ui: UiSettings::default(),
             network: NetworkSettings::default(),
             download: DownloadSettings::default(),
@@ -200,6 +210,7 @@ impl Default for ReaderSettings {
             double_tap_zoom: true,
             keep_screen_on: true,
             auto_next: true,
+            page_gap: true,
         }
     }
 }
@@ -207,7 +218,10 @@ impl Default for ReaderSettings {
 impl Settings {
     /// Clamp values coming from the UI or a hand-edited TOML file.
     pub fn normalize(&mut self) {
-        self.version = 1;
+        if self.version < 2 && self.cache.page_cache_max_mb == 0 {
+            self.cache.page_cache_max_mb = 512;
+        }
+        self.version = 2;
 
         self.ui.theme_mode = pick(&self.ui.theme_mode, &["system", "light", "dark"], "system");
         self.ui.color_mode = pick(&self.ui.color_mode, &["preset", "dynamic"], "preset");
@@ -429,9 +443,25 @@ mod tests {
         assert!(settings.reader.double_tap_zoom);
         assert!(settings.reader.keep_screen_on);
         assert!(settings.reader.auto_next);
+        assert!(settings.reader.page_gap);
+        assert_eq!(settings.cache.page_cache_max_mb, 512);
         assert_eq!(settings.layout.home, 0);
         assert_eq!(settings.layout.favorites, 0);
         assert_eq!(settings.layout.library, 1);
+    }
+
+    #[test]
+    fn old_unlimited_cache_migrates_to_512() {
+        let mut settings = Settings {
+            version: 1,
+            cache: CacheSettings {
+                page_cache_max_mb: 0,
+            },
+            ..Settings::default()
+        };
+        settings.normalize();
+        assert_eq!(settings.version, 2);
+        assert_eq!(settings.cache.page_cache_max_mb, 512);
     }
 
     #[test]

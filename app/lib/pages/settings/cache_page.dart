@@ -111,12 +111,15 @@ class _CacheSettingsPageState extends State<CacheSettingsPage> {
                       ),
                     ),
                 ],
-                onChanged: (value) => widget.controller.update(
-                  draft.copyWith(
-                    cache: draft.cache.copyWith(pageCacheMaxMb: value ?? 0),
-                  ),
-                  immediate: true,
-                ),
+                onChanged: (value) async {
+                  widget.controller.update(
+                    draft.copyWith(
+                      cache: draft.cache.copyWith(pageCacheMaxMb: value ?? 0),
+                    ),
+                  );
+                  await widget.controller.save();
+                  await _load();
+                },
               ),
             ],
           ),

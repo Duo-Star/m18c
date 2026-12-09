@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:m18c/l10n/app_strings.dart';
 import 'package:m18c/widgets/fade_image.dart';
 import 'package:m18c/src/rust/api.dart';
 
@@ -10,12 +11,14 @@ class ComicList extends StatelessWidget {
     required this.columns,
     required this.onTap,
     this.onLongPress,
+    this.localComicIds = const {},
   });
 
   final List<SearchComicDto> comics;
   final int columns;
   final ValueChanged<SearchComicDto> onTap;
   final ValueChanged<SearchComicDto>? onLongPress;
+  final Set<int> localComicIds;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +30,7 @@ class ComicList extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: ComicRowCard(
                 comic: comic,
+                local: localComicIds.contains(comic.id.toInt()),
                 onTap: () => onTap(comic),
                 onLongPress: onLongPress == null
                     ? null
@@ -48,6 +52,7 @@ class ComicList extends StatelessWidget {
       itemCount: comics.length,
       itemBuilder: (context, index) => ComicGridCard(
         comic: comics[index],
+        local: localComicIds.contains(comics[index].id.toInt()),
         onTap: () => onTap(comics[index]),
         onLongPress: onLongPress == null
             ? null
@@ -63,11 +68,13 @@ class ComicGridCard extends StatelessWidget {
     required this.comic,
     required this.onTap,
     this.onLongPress,
+    this.local = false,
   });
 
   final SearchComicDto comic;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final bool local;
 
   @override
   Widget build(BuildContext context) {
@@ -84,25 +91,32 @@ class ComicGridCard extends StatelessWidget {
             Expanded(
               child: SizedBox(
                 width: double.infinity,
-                child: comic.coverUrl.isEmpty
-                    ? ColoredBox(
-                        color: scheme.surfaceContainerHighest,
-                        child: Icon(
-                          Icons.image_not_supported_outlined,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      )
-                    : FadeNetworkImage(
-                        comic.coverUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stack) => ColoredBox(
-                          color: scheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.image_not_supported_outlined,
-                            color: scheme.onSurfaceVariant,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    comic.coverUrl.isEmpty
+                        ? ColoredBox(
+                            color: scheme.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.image_not_supported_outlined,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          )
+                        : FadeNetworkImage(
+                            comic.coverUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stack) => ColoredBox(
+                              color: scheme.surfaceContainerHighest,
+                              child: Icon(
+                                Icons.image_not_supported_outlined,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                    if (local)
+                      const Positioned(top: 6, right: 6, child: _LocalBadge()),
+                  ],
+                ),
               ),
             ),
             Padding(
@@ -141,11 +155,13 @@ class ComicRowCard extends StatelessWidget {
     required this.comic,
     required this.onTap,
     this.onLongPress,
+    this.local = false,
   });
 
   final SearchComicDto comic;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final bool local;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +237,32 @@ class ComicRowCard extends StatelessWidget {
               ),
               const Icon(Icons.chevron_right),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocalBadge extends StatelessWidget {
+  const _LocalBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: AppStrings.of(context).t('In local library', '已在本地库存'),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          shape: BoxShape.circle,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Icon(
+            Icons.download_done,
+            size: 14,
+            color: scheme.onPrimaryContainer,
           ),
         ),
       ),

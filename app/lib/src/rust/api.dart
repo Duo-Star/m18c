@@ -7,8 +7,9 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `delete_report_dto`, `download_job_dto`, `export_format`, `export_report_dto`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_client_with`, `build_client`, `client_cell`, `client`, `delete_report_dto`, `download_job_dto`, `export_format`, `export_report_dto`, `favorite_plan_slot`, `library_comic_dto`, `now_unix`, `reading_progress_dto`, `search_comic_dto`, `settings_from_dto`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `StoredFavoritePlan`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the shared Rust version string.
 Future<String> coreVersion() => RustLib.instance.api.crateApiCoreVersion();
@@ -103,11 +104,21 @@ Future<PromotePageDto> promoteList({
 }) =>
     RustLib.instance.api.crateApiPromoteList(sectionId: sectionId, page: page);
 
+/// Inspect all favorites and compare them with the local library without
+/// enqueueing anything. The returned token is used by
+/// [`queue_favorites_download`].
+Future<FavoriteDownloadPlanDto> planFavoritesDownload({
+  required PlatformInt64 folderId,
+}) => RustLib.instance.api.crateApiPlanFavoritesDownload(folderId: folderId);
+
+/// Queue the chapters prepared by [`plan_favorites_download`].
+Future<FavoriteDownloadResultDto> queueFavoritesDownload({
+  required PlatformInt64 token,
+}) => RustLib.instance.api.crateApiQueueFavoritesDownload(token: token);
+
 /// Enqueue every downloaded-missing chapter from the account favorites.
 ///
-/// This intentionally skips favorites on later pages until page 1 is known to
-/// have `total` entries. It is a long-running bridge call, but the download
-/// queue itself provides the progress events.
+/// This is kept for callers that only need the queued count.
 Future<int> downloadAllFavorites({required PlatformInt64 folderId}) =>
     RustLib.instance.api.crateApiDownloadAllFavorites(folderId: folderId);
 
@@ -377,6 +388,10 @@ Future<ComicExportDto> exportComic({
   skipExisting: skipExisting,
 );
 
+/// List CBZ/PDF files under `<download root>/exports`.
+Future<ExportListDto> listExports() =>
+    RustLib.instance.api.crateApiListExports();
+
 /// Fetch and un-scramble one page, ready for `Image.memory`.
 Future<PageImageDto> getPage({
   required PlatformInt64 chapterId,
@@ -423,9 +438,14 @@ Future<bool> pauseDownload({required PlatformInt64 id}) =>
 Future<bool> resumeDownload({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiResumeDownload(id: id);
 
-/// Remove a download and its partial files.
-Future<bool> removeDownload({required PlatformInt64 id}) =>
-    RustLib.instance.api.crateApiRemoveDownload(id: id);
+/// Remove a download. `delete_files` also deletes its partial chapter files.
+Future<bool> removeDownload({
+  required PlatformInt64 id,
+  required bool deleteFiles,
+}) => RustLib.instance.api.crateApiRemoveDownload(
+  id: id,
+  deleteFiles: deleteFiles,
+);
 
 /// Pause several downloads, writing the queue snapshot once.
 Future<int> pauseDownloads({required Int64List ids}) =>
@@ -435,9 +455,14 @@ Future<int> pauseDownloads({required Int64List ids}) =>
 Future<int> resumeDownloads({required Int64List ids}) =>
     RustLib.instance.api.crateApiResumeDownloads(ids: ids);
 
-/// Remove several downloads and their partial files.
-Future<int> removeDownloads({required Int64List ids}) =>
-    RustLib.instance.api.crateApiRemoveDownloads(ids: ids);
+/// Remove several downloads. `delete_files` also deletes their chapter files.
+Future<int> removeDownloads({
+  required Int64List ids,
+  required bool deleteFiles,
+}) => RustLib.instance.api.crateApiRemoveDownloads(
+  ids: ids,
+  deleteFiles: deleteFiles,
+);
 
 /// Push download snapshots to Flutter whenever progress or state changes.
 Stream<DownloadEventDto> downloadEvents() =>
@@ -853,6 +878,65 @@ class ExportFailureDto {
           error == other.error;
 }
 
+/// One file in `<download root>/exports`.
+class ExportFileDto {
+  final String name;
+  final String relativePath;
+  final String path;
+  final String format;
+  final BigInt bytes;
+  final BigInt updatedAt;
+
+  const ExportFileDto({
+    required this.name,
+    required this.relativePath,
+    required this.path,
+    required this.format,
+    required this.bytes,
+    required this.updatedAt,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      relativePath.hashCode ^
+      path.hashCode ^
+      format.hashCode ^
+      bytes.hashCode ^
+      updatedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportFileDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          relativePath == other.relativePath &&
+          path == other.path &&
+          format == other.format &&
+          bytes == other.bytes &&
+          updatedAt == other.updatedAt;
+}
+
+/// Current export directory and files.
+class ExportListDto {
+  final String root;
+  final List<ExportFileDto> files;
+
+  const ExportListDto({required this.root, required this.files});
+
+  @override
+  int get hashCode => root.hashCode ^ files.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExportListDto &&
+          runtimeType == other.runtimeType &&
+          root == other.root &&
+          files == other.files;
+}
+
 /// One exported CBZ file.
 class ExportReportDto {
   final PlatformInt64 comicId;
@@ -918,6 +1002,71 @@ class ExportSettingsDto {
           skipMode == other.skipMode;
 }
 
+/// Result of checking a favorites folder against the local library.
+class FavoriteDownloadPlanDto {
+  final PlatformInt64 token;
+  final int totalComics;
+  final int totalChapters;
+  final int existingChapters;
+  final int newChapters;
+  final List<FavoritePlanComicDto> comics;
+
+  const FavoriteDownloadPlanDto({
+    required this.token,
+    required this.totalComics,
+    required this.totalChapters,
+    required this.existingChapters,
+    required this.newChapters,
+    required this.comics,
+  });
+
+  @override
+  int get hashCode =>
+      token.hashCode ^
+      totalComics.hashCode ^
+      totalChapters.hashCode ^
+      existingChapters.hashCode ^
+      newChapters.hashCode ^
+      comics.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FavoriteDownloadPlanDto &&
+          runtimeType == other.runtimeType &&
+          token == other.token &&
+          totalComics == other.totalComics &&
+          totalChapters == other.totalChapters &&
+          existingChapters == other.existingChapters &&
+          newChapters == other.newChapters &&
+          comics == other.comics;
+}
+
+/// Result of queueing a prepared favorites download plan.
+class FavoriteDownloadResultDto {
+  final int queued;
+  final int skipped;
+
+  const FavoriteDownloadResultDto({
+    required this.queued,
+    required this.skipped,
+  });
+
+  static Future<FavoriteDownloadResultDto> default_() =>
+      RustLib.instance.api.crateApiFavoriteDownloadResultDtoDefault();
+
+  @override
+  int get hashCode => queued.hashCode ^ skipped.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FavoriteDownloadResultDto &&
+          runtimeType == other.runtimeType &&
+          queued == other.queued &&
+          skipped == other.skipped;
+}
+
 /// One folder in the account favorites.
 class FavoriteFolderDto {
   final PlatformInt64 id;
@@ -970,6 +1119,42 @@ class FavoritePageDto {
           count == other.count &&
           comics == other.comics &&
           folders == other.folders;
+}
+
+/// One comic in a favorites download plan.
+class FavoritePlanComicDto {
+  final PlatformInt64 comicId;
+  final String name;
+  final int totalChapters;
+  final int existingChapters;
+  final int newChapters;
+
+  const FavoritePlanComicDto({
+    required this.comicId,
+    required this.name,
+    required this.totalChapters,
+    required this.existingChapters,
+    required this.newChapters,
+  });
+
+  @override
+  int get hashCode =>
+      comicId.hashCode ^
+      name.hashCode ^
+      totalChapters.hashCode ^
+      existingChapters.hashCode ^
+      newChapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FavoritePlanComicDto &&
+          runtimeType == other.runtimeType &&
+          comicId == other.comicId &&
+          name == other.name &&
+          totalChapters == other.totalChapters &&
+          existingChapters == other.existingChapters &&
+          newChapters == other.newChapters;
 }
 
 /// Per-surface comic list layout preferences.
@@ -1302,6 +1487,7 @@ class ReaderSettingsDto {
   final bool doubleTapZoom;
   final bool keepScreenOn;
   final bool autoNext;
+  final bool pageGap;
 
   const ReaderSettingsDto({
     required this.mode,
@@ -1311,6 +1497,7 @@ class ReaderSettingsDto {
     required this.doubleTapZoom,
     required this.keepScreenOn,
     required this.autoNext,
+    required this.pageGap,
   });
 
   @override
@@ -1321,7 +1508,8 @@ class ReaderSettingsDto {
       tapZones.hashCode ^
       doubleTapZoom.hashCode ^
       keepScreenOn.hashCode ^
-      autoNext.hashCode;
+      autoNext.hashCode ^
+      pageGap.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1334,7 +1522,8 @@ class ReaderSettingsDto {
           tapZones == other.tapZones &&
           doubleTapZoom == other.doubleTapZoom &&
           keepScreenOn == other.keepScreenOn &&
-          autoNext == other.autoNext;
+          autoNext == other.autoNext &&
+          pageGap == other.pageGap;
 }
 
 /// Reading progress for one chapter.
