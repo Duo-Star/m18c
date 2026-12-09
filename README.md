@@ -91,11 +91,6 @@ Android 和 Linux 上的 18Comic（JM）客户端。界面使用 Flutter Materia
 m18c-android-arm64.apk
 ```
 
-- Android 7.0 及以上
-- arm64 设备
-- 使用正式签名
-- 如果之前安装过 debug 签名版本，需要先卸载再安装
-
 ### Linux
 
 从 [Releases](https://github.com/Duo-Star/m18c/releases/latest) 下载：
@@ -104,7 +99,7 @@ m18c-android-arm64.apk
 m18c-linux-x64.tar.gz
 ```
 
-解压后运行 `m18c`。当前只提供 x86_64 构建。
+解压后运行 `m18c`
 
 ## 构建
 
@@ -130,15 +125,13 @@ cd app
 flutter build apk --release --target-platform android-arm64
 ```
 
-正式发布由 CI 使用 `--obfuscate` 和 `--split-debug-info` 构建。本地没有 `app/android/key.properties` 时会回退到 debug 签名，方便调试。
-
 ### Rust CLI
 
 ```bash
 cargo run -p m18c-cli -- --help
 ```
 
-常用命令：
+命令：
 
 ```text
 m18c search <keyword> [--page N] [--sort latest|views|pictures|likes]
@@ -162,7 +155,7 @@ flutter analyze
 flutter test
 ```
 
-Linux 集成测试需要可用的 X11 / Xvfb 环境：
+> Linux 集成测试需要可用的 X11 / Xvfb 环境：
 
 ```bash
 xvfb-run -a flutter test integration_test/settings_library_test.dart -d linux
