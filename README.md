@@ -67,20 +67,18 @@ Android 和 Linux 上的 18Comic（JM）客户端。界面使用 Flutter Materia
 
 截图统一放在 `docs/screenshots/`。表格里先写了文件名和对应内容，直接把路径换成图片即可：
 
-```markdown
 ![首页](docs/screenshots/home.png)
-```
 
 建议用 Android 竖屏截图，另外补一张 Linux 宽屏阅读截图。
 
 | 首页 | 阅读器 | 下载 |
 |:---:|:---:|:---:|
-| `docs/screenshots/home.png` | `docs/screenshots/reader.png` | `docs/screenshots/downloads.png` |
+| ![](docs/screenshots/android_home.jpg) | ![](docs/screenshots/reader.jpg) | ![](docs/screenshots/downloads.jpg) |
 | 发现流、最新更新、排行榜和连载入口 | 纵向 / 翻页阅读，宽屏双页 | 下载队列、进度与状态 |
 
 | 库存 | 详情 | 设置 |
 |:---:|:---:|:---:|
-| `docs/screenshots/library.png` | `docs/screenshots/detail.png` | `docs/screenshots/settings.png` |
+| ![](docs/screenshots/library.jpg) | ![](docs/screenshots/detail.jpg) | ![](docs/screenshots/settings.jpg) |
 | 搜索、排序、检查更新、本地书签 | 作者搜索、书签、章节折叠 | 主题、网络、下载与阅读器设置 |
 
 ## 安装
